@@ -1,0 +1,87 @@
+<mujoco model="example_env">
+  <!-- The example environment: an assembly fixture, a table whose two mounting plates hold a robot
+       each with its base at z = 0.72 m, and a pallet on it, on a floor at z = 0. The meshes are
+       in world coordinates. MuJoCo collides with a mesh's convex hull, so the fixture collides as
+       its parts, each a mesh of its own in example_env/collision/, and the pallet as its boards,
+       each a box.
+       The pallet is 0.25 m further along x than in Flexiv Isaac Sim's example environment: there,
+       an Enlight L on either mounting plate starts with its wrist inside the pallet's top boards. -->
+  <compiler meshdir="example_env"/>
+
+  <statistic center="-0.4 0 0.9" extent="2"/>
+
+  <visual>
+    <headlight diffuse="0.6 0.6 0.6" ambient="0.3 0.3 0.3" specular="0 0 0"/>
+    <rgba haze="0.15 0.25 0.35 1"/>
+    <global azimuth="160" elevation="-25"/>
+  </visual>
+
+  <asset>
+    <texture type="skybox" builtin="gradient" rgb1="0.3 0.5 0.7" rgb2="0 0 0" width="512" height="3072"/>
+    <texture type="2d" name="groundplane" builtin="checker" mark="edge" rgb1="0.2 0.3 0.4" rgb2="0.1 0.2 0.3"
+      markrgb="0.8 0.8 0.8" width="300" height="300"/>
+    <material name="groundplane" texture="groundplane" texuniform="true" texrepeat="5 5" reflectance="0.2"/>
+    <material name="fixture" rgba="0.897 0.897 0.897 1"/>
+    <material name="pallet" rgba="0.45 0.45 0.45 1"/>
+    <mesh name="fixture" file="fixture.obj"/>
+    <mesh name="pallet" file="pallet.obj"/>
+    <mesh name="fixture_part0" file="collision/fixture_part0.obj"/>
+    <mesh name="fixture_part1" file="collision/fixture_part1.obj"/>
+    <mesh name="fixture_part2" file="collision/fixture_part2.obj"/>
+    <mesh name="fixture_part3" file="collision/fixture_part3.obj"/>
+    <mesh name="fixture_part4" file="collision/fixture_part4.obj"/>
+    <mesh name="fixture_part5" file="collision/fixture_part5.obj"/>
+    <mesh name="fixture_part6" file="collision/fixture_part6.obj"/>
+    <mesh name="fixture_part7" file="collision/fixture_part7.obj"/>
+    <mesh name="fixture_part8" file="collision/fixture_part8.obj"/>
+    <mesh name="fixture_part9" file="collision/fixture_part9.obj"/>
+  </asset>
+
+  <default>
+    <default class="visual">
+      <geom type="mesh" contype="0" conaffinity="0" group="2"/>
+    </default>
+    <default class="collision">
+      <geom type="mesh" group="3"/>
+    </default>
+  </default>
+
+  <worldbody>
+    <light pos="0 0 3" dir="0 0 -1" directional="true"/>
+    <geom name="floor" size="0 0 0.05" type="plane" material="groundplane"/>
+    <geom class="visual" mesh="fixture" material="fixture"/>
+    <geom class="collision" mesh="fixture_part0"/>
+    <geom class="collision" mesh="fixture_part1"/>
+    <geom class="collision" mesh="fixture_part2"/>
+    <geom class="collision" mesh="fixture_part3"/>
+    <geom class="collision" mesh="fixture_part4"/>
+    <geom class="collision" mesh="fixture_part5"/>
+    <geom class="collision" mesh="fixture_part6"/>
+    <geom class="collision" mesh="fixture_part7"/>
+    <geom class="collision" mesh="fixture_part8"/>
+    <geom class="collision" mesh="fixture_part9"/>
+    <body name="pallet" pos="0.25 0 0">
+      <geom class="visual" mesh="pallet" material="pallet"/>
+      <geom class="collision" type="box" pos="-0.3346 -0.0015 0.7095" size="0.1007 0.6007 0.0152"/>
+      <geom class="collision" type="box" pos="0.0696 0.0019 0.7095" size="0.1008 0.6008 0.0152"/>
+      <geom class="collision" type="box" pos="0.4739 0.0052 0.7095" size="0.1007 0.6007 0.0152"/>
+      <geom class="collision" type="box" pos="-0.3375 0.5152 0.7776" size="0.0962 0.0787 0.0529"/>
+      <geom class="collision" type="box" pos="-0.3332 -0.0016 0.7776" size="0.0963 0.0787 0.0529"/>
+      <geom class="collision" type="box" pos="-0.3288 -0.5192 0.7776" size="0.0963 0.0786 0.0529"/>
+      <geom class="collision" type="box" pos="0.0652 0.5186 0.7776" size="0.0963 0.0787 0.0529"/>
+      <geom class="collision" type="box" pos="0.0696 0.0019 0.7776" size="0.0963 0.0787 0.0529"/>
+      <geom class="collision" type="box" pos="0.0741 -0.5201 0.7776" size="0.0963 0.0787 0.0529"/>
+      <geom class="collision" type="box" pos="0.4683 0.5273 0.7776" size="0.0963 0.0786 0.0529"/>
+      <geom class="collision" type="box" pos="0.4687 0.0053 0.7776" size="0.0963 0.0787 0.0529"/>
+      <geom class="collision" type="box" pos="0.4753 -0.5168 0.7776" size="0.0962 0.0787 0.0529"/>
+      <geom class="collision" type="box" pos="0.0653 0.5239 0.8484" size="0.5005 0.0820 0.0178"/>
+      <geom class="collision" type="box" pos="0.0696 0.0019 0.8484" size="0.5006 0.0821 0.0178"/>
+      <geom class="collision" type="box" pos="0.0740 -0.5201 0.8484" size="0.5005 0.0820 0.0178"/>
+      <geom class="collision" type="box" pos="-0.3346 -0.0055 0.8845" size="0.1007 0.6048 0.0183"/>
+      <geom class="collision" type="box" pos="-0.1228 0.0009 0.8845" size="0.0705 0.6049 0.0183"/>
+      <geom class="collision" type="box" pos="0.2620 0.0075 0.8845" size="0.0705 0.6004 0.0183"/>
+      <geom class="collision" type="box" pos="0.4767 0.0052 0.8845" size="0.1007 0.6007 0.0183"/>
+      <geom class="collision" type="box" pos="0.0715 0.0006 0.8858" size="0.0723 0.5992 0.0196"/>
+    </body>
+  </worldbody>
+</mujoco>
