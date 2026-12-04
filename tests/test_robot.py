@@ -133,6 +133,56 @@ class ControlModeTest(unittest.TestCase):
             self.assertAlmostEqual(tau, limit)
 
 
+class PerJointModeTest(unittest.TestCase):
+    """An AICO2 on Elements Studio v3.11.x: two controllers, each driving its own joints, the
+    torso by velocity."""
+
+    TORSO = ["robot/body_joint1", "robot/body_joint2"]
+
+    def setUp(self):
+        self.model, self.data, in_scene = build("aico2_4")
+        self.robot = FlexivRobot(self.model, self.data, "robot", in_scene.joint_names)
+        self.robot.hold_position()
+        self.left = [n for n in in_scene.joint_names if n.startswith("robot/left_arm_")]
+        self.right = [n for n in in_scene.joint_names if n.startswith("robot/right_arm_")]
+
+    def q_of(self, joints):
+        return np.array([self.data.joint(j).qpos[0] for j in joints])
+
+    def test_velocity_drive_follows_command(self):
+        self.robot.drive_velocities(self.TORSO, 1.0e4)
+        self.assertEqual(self.robot.control_mode_of(self.TORSO[0]), ControlMode.VELOCITY)
+        self.assertIsNone(self.robot.control_mode)
+        start = self.q_of(self.TORSO)
+        # body_joint2 starts at its lower limit, 0
+        self.robot.apply_velocities([0.1, 0.05], self.TORSO)
+        run(self.model, self.data, [self.robot], 1.0)
+        np.testing.assert_allclose(self.q_of(self.TORSO) - start, [0.1, 0.05], atol=0.01)
+
+    def test_velocity_drive_holds_at_zero(self):
+        """A stiff velocity loop barely creeps under the arms' weight."""
+        self.robot.drive_velocities(self.TORSO, 1.0e4)
+        start = self.q_of(self.TORSO)
+        self.robot.apply_velocities([0.0, 0.0], self.TORSO)
+        run(self.model, self.data, [self.robot], 1.0)
+        self.assertLess(np.abs(self.q_of(self.TORSO) - start).max(), np.radians(1.0))
+
+    def test_one_arm_by_torque_leaves_the_other_held(self):
+        self.robot.switch_control_mode(ControlMode.EFFORT, self.left)
+        right = self.q_of(self.right)
+        dofs = [self.model.joint(n).dofadr[0] for n in self.left]
+        for _ in range(int(1.0 / self.model.opt.timestep)):
+            self.robot.apply_torques(self.data.qfrc_bias[dofs], self.left)
+            self.robot.before_step()
+            mujoco.mj_step(self.model, self.data)
+        self.assertEqual(self.robot.control_mode_of(self.right[0]), ControlMode.POSITION)
+        self.assertLess(np.abs(self.q_of(self.right) - right).max(), 1e-3)
+
+    def test_unknown_joint_raises(self):
+        with self.assertRaises(KeyError):
+            self.robot.switch_control_mode(ControlMode.EFFORT, ["robot/no_joint"])
+
+
 class WristSensorTest(unittest.TestCase):
     def test_sign(self):
         """The reading is what the side beyond the sensor exerts on the rest of the robot, as the

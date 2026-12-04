@@ -43,7 +43,9 @@ It is the MuJoCo counterpart of [Flexiv Isaac Sim](https://github.com/flexivrobo
 
 Each release of Flexiv MuJoCo works with specific versions of Flexiv Elements Studio, Flexiv Sim Plugin, Flexiv RDK and Flexiv Sim Assets, listed in the COMPATIBILITY section of its [release notes](https://github.com/flexivrobotics/flexiv_sim_mujoco/releases). The [Flexiv SDK compatibility](https://flexivrobotics.github.io/flexiv_sdk_compatibility/) page lists the Elements Studio versions of each Flexiv Sim Plugin and Flexiv RDK release, to help pick versions that work together.
 
-This `v2.x` branch is the release line for Elements Studio v3E.x, which simulates the Enlight and MICO series. Its first release is for Elements Studio v3E.2, with Flexiv Sim Plugin 2.2, Flexiv RDK 2.2 and Flexiv Sim Assets v1.0.0.
+Flexiv MuJoCo's releases share their version numbers with Flexiv Isaac Sim's: a release works with the same Elements Studio, Flexiv Sim Plugin and Flexiv RDK as the Flexiv Isaac Sim release of the same major and minor version.
+
+This `v2.x` branch is the release line for Elements Studio v3E.x, which simulates the Enlight and MICO series. Its latest release is for Elements Studio v3E.2, with Flexiv Sim Plugin 2.2, Flexiv RDK 2.2 and Flexiv Sim Assets v1.0.0. For Elements Studio v3E.1, check out the release for it: `git checkout v2.1.0`. For Elements Studio v3.11.x, which simulates the Rizon and AICO series, use the `v1.x` branch. For an earlier release, check out its release tag, e.g. `git checkout v1.5.0`.
 
 Elements Studio v3E.2 simulates every robot in this repo's configuration files: the Enlight L, the Enlight LL, and the MICO Core, Plus and Ultra. A MICO has to start at the home pose of Elements Studio v3E.2's controller, which `examples/mico_app_config.yaml` sets with `initial_q`.
 

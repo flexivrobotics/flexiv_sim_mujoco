@@ -62,6 +62,11 @@ SIM_PLUGIN_IO_PORTS = 16
 # Models whose controller reads a wrist force-torque sensor: the "s" variants
 FT_SENSOR_MODELS = ("rizon4s", "rizon10s")
 
+# Velocity loop gain [Nm*s/rad] of a joint the controller commands by velocity, like a servo drive
+# in cyclic synchronous velocity mode, e.g. an external axis on Elements Studio v3.11.x. A drive's
+# velocity loop is stiff: the external axis holds its pose under load within a fraction of a degree.
+VELOCITY_DRIVE_DAMPING = 1.0e4
+
 # How long the simulation may fall behind the wall clock, e.g. while a robot's
 # controller is slow to answer, before it stops catching up [s]
 MAX_LAG = 0.2
@@ -98,8 +103,13 @@ class BridgeRunner:
         config (Dict): Configurations parsed from the config file, with resolved paths.
         physics_freq (float): Physics frequency [Hz].
 
+    A robot is driven by one controller, its `serial_number`, or by several, its `controllers`:
+    one simulated robot in Elements Studio each, like an AICO2 on Elements Studio v3.11.x, one per
+    arm. Each joint is driven by the first controller that lists it; the others only read it.
+
     Each robot starts at its `initial_q`, else at the home pose of its MJCF, with the nominal
-    kinematics of its MJCF, and is calibrated once it connects, in three steps:
+    kinematics of its MJCF, and a robot of one controller is calibrated once it connects, in
+    three steps:
       1. Connect to the robot in Elements Studio with the nominal kinematics. The robot's RDK
          server is only reachable while it is connected.
       2. Pull the robot's calibrated kinematics through RDK, in a child process, while the
@@ -116,24 +126,47 @@ class BridgeRunner:
         instance: Gripper
         dout_open: int
         dout_close: int
+        # The index of the robot's controller whose digital outputs drive it
+        controller: int = 0
         status: GripperStatus = GripperStatus.INIT
 
-    # Data struct for a single robot
+    # Data struct for one controller, i.e. one simulated robot in Elements Studio, driving some or
+    # all joints of a robot in MuJoCo
     @dataclass
-    class SingleRobotData:
+    class ControllerData:
         name: str
         serial_number: str
-        prefix: str
-        mjcf_path: str
-        instance: FlexivRobot
         sim_plugin: flexivsimplugin.UserNode
-        initial_q: List[float]
-        grippers: List["BridgeRunner.GripperData"] = field(default_factory=list)
+        # Its joints, full names, in its controller order, and their positions in the robot's
+        # joint list
+        joints: List[str]
+        positions: List[int]
+        # The joints it drives, those no earlier controller of the robot drives. The others it
+        # only reads, e.g. the torso of an AICO2 for the auxiliary arm's controller.
+        drives: List[str]
+        # Of the joints it drives, those it commands by velocity [rad/s] and those by torque [Nm],
+        # and their positions in its own joint list
+        velocity_drives: List[str]
+        velocity_positions: List[int]
+        torque_drives: List[str]
+        torque_positions: List[int]
+        has_ft_sensor: bool
         last_connected: bool = False
         size_error_logged: bool = False
         # Calibration: the RDK sync while it runs, and whether it has been tried
         kinematics_sync: Optional[KinematicsSync] = None
         calibration_tried: bool = False
+
+    # Data struct for a single robot
+    @dataclass
+    class SingleRobotData:
+        name: str
+        prefix: str
+        mjcf_path: str
+        instance: FlexivRobot
+        controllers: List["BridgeRunner.ControllerData"]
+        initial_q: List[float]
+        grippers: List["BridgeRunner.GripperData"] = field(default_factory=list)
 
     def __init__(self, config: Dict, physics_freq: float = PHYSICS_FREQ) -> None:
         self._logger = logging.getLogger("Flexiv-MuJoCo Bridge App")
@@ -151,7 +184,18 @@ class BridgeRunner:
         # Add each robot, with its tools, to the scene
         robot_configs = []
         for r in config.get("robots", []):
-            serial_num = r["serial_number"]
+            # A robot is driven by one controller, `serial_number`, or, like an AICO2 on Elements
+            # Studio v3.11.x, by several, `controllers`: one simulated robot in Elements Studio per
+            # arm, each listing its joints in its controller order, and in `velocity_joints` those
+            # it commands by velocity, as v3.11.x does its external axes.
+            if "controllers" in r:
+                controllers_cfg = [dict(c) for c in r["controllers"]]
+                if not controllers_cfg or any(not c.get("serial_number") or not c.get("joints")
+                                              for c in controllers_cfg):
+                    raise ValueError("Each of a robot's `controllers` needs its `serial_number` and `joints`")
+            else:
+                controllers_cfg = [{"serial_number": r["serial_number"], "joints": r.get("joint_order")}]
+            serial_num = controllers_cfg[0]["serial_number"]
             # Sanitize the serial number for use as a name in MuJoCo, the same way the plugin
             # derives its own topic suffix, so both sides stay in agreement
             name = robot_name_from_serial(serial_num)
@@ -179,7 +223,7 @@ class BridgeRunner:
 
             self._logger.info(f"Adding robot MJCF [{mjcf_path}] to the scene as [{name}]")
             in_scene = builder.add_robot(name, mjcf_path, position, orientation, tool_specs)
-            robot_configs.append((r, name, in_scene, tools))
+            robot_configs.append((r, name, in_scene, tools, controllers_cfg))
             self._logger.info(
                 f"Added robot [{name}] located at {position.tolist()} {orientation.tolist()} in world"
             )
@@ -197,85 +241,130 @@ class BridgeRunner:
 
         # Create data struct for all robots
         self._robots: List[BridgeRunner.SingleRobotData] = []
-        for r, name, in_scene, tools in robot_configs:
-            serial_num = r["serial_number"]
-
-            # Robot joints in controller order. The sim messages carry joint values without names,
-            # so this order must match the controller's. flexiv_sim_assets writes each robot MJCF's
-            # joints in that order.
-            joint_names = in_scene.joint_names
-            if r.get("joint_order"):
-                joint_names = [in_scene.prefix + n for n in r["joint_order"]]
-
-            # The wrist force-torque sensor of an "s" variant, e.g. "Rizon 4s-123456"
-            has_ft_sensor = model_from_serial(serial_num).lower() in FT_SENSOR_MODELS
-            if has_ft_sensor:
-                self._logger.info(f"Robot [{serial_num}] is an 's' variant; wrist force-torque sensor enabled")
-
-            grippers = []
-            for i, (tool, tool_in_scene) in enumerate(zip(tools, in_scene.tools)):
-                profile = GRIPPER_PROFILES[tool["profile"]]
-                actuator = tool_in_scene.prefix + profile["actuator"]
-                gripper = Gripper(self._model, self._data, actuator, profile["opened"], profile["closed"])
-                gripper.hold(tool_in_scene.home.get(actuator, profile["opened"]))
-                grippers.append(
-                    self.GripperData(
-                        instance=gripper,
-                        dout_open=int(tool.get("dout_open", 2 * i)),
-                        dout_close=int(tool.get("dout_close", 2 * i + 1)),
-                    )
-                )
-                ports = (grippers[-1].dout_open, grippers[-1].dout_close)
-                if not all(0 <= port < SIM_PLUGIN_IO_PORTS for port in ports):
-                    raise ValueError(
-                        f"Robot [{serial_num}] tool {i} digital outputs {ports} out of range "
-                        f"[0, {SIM_PLUGIN_IO_PORTS})"
-                    )
-                self._logger.info(
-                    f"Tool [{tool['profile']}] attached to [{tool_in_scene.flange}] as "
-                    f"[{tool_in_scene.prefix.rstrip('_')}]; gripper control enabled"
-                )
-
-            robot = FlexivRobot(
-                self._model,
-                self._data,
-                name,
-                joint_names,
-                ft_sensor_prefix=in_scene.prefix if has_ft_sensor else None,
-                grippers=[g.instance for g in grippers],
-            )
-
-            # Initial joint positions [rad] in controller order. Without `initial_q`, start at the
-            # home pose of the MJCF, the SRDF home pose the controller starts from. Where the
-            # controller starts elsewhere, e.g. a MICO on Elements Studio v3E.2, the config sets it.
-            initial_q = r.get("initial_q")
-            if initial_q is None:
-                initial_q = [in_scene.home[n] for n in joint_names]
-            initial_q = [float(q) for q in initial_q]
-            if len(initial_q) != robot.arm_dof:
-                raise ValueError(
-                    f"Robot [{serial_num}] initial_q has {len(initial_q)} values, but the robot "
-                    f"has {robot.arm_dof} joints: {robot.short_joint_names}"
-                )
-            self._logger.info(
-                f"Robot [{name}] initial joint positions [rad]: {np.round(initial_q, 4).tolist()}"
-            )
-            robot.teleport_to(initial_q)
-
-            self._robots.append(
-                self.SingleRobotData(
-                    name=name,
-                    serial_number=serial_num,
-                    prefix=in_scene.prefix,
-                    mjcf_path=in_scene.mjcf_path,
-                    instance=robot,
-                    sim_plugin=flexivsimplugin.UserNode(name),
-                    initial_q=initial_q,
-                    grippers=grippers,
-                )
-            )
+        for r, name, in_scene, tools, controllers_cfg in robot_configs:
+            self._robots.append(self._add_robot(r, name, in_scene, tools, controllers_cfg))
 
         self._servo_cycle = 0
+
+    def _add_robot(self, r, name, in_scene, tools, controllers_cfg) -> "BridgeRunner.SingleRobotData":
+        """The data struct of one robot of the compiled scene, at its initial pose."""
+        serial_num = controllers_cfg[0]["serial_number"]
+
+        # Robot joints in controller order. The sim messages carry joint values without names, so
+        # this order must match the controller's. flexiv_sim_assets writes each robot MJCF's joints
+        # in that order. With several controllers, the robot's joints are theirs, each once, in the
+        # order they are listed.
+        for c in controllers_cfg:
+            c["joints"] = [in_scene.prefix + j for j in c["joints"]] if c["joints"] else in_scene.joint_names
+        joint_names = []
+        for c in controllers_cfg:
+            joint_names += [j for j in c["joints"] if j not in joint_names]
+
+        # The wrist force-torque sensor of an "s" variant, e.g. "Rizon 4s-123456". The simulated
+        # sensor is that of a single-arm robot, driven by one controller.
+        def ft_sensor(serial_number):
+            return model_from_serial(serial_number).lower() in FT_SENSOR_MODELS and len(controllers_cfg) == 1
+
+        has_ft_sensor = ft_sensor(serial_num)
+        if has_ft_sensor:
+            self._logger.info(f"Robot [{serial_num}] is an 's' variant; wrist force-torque sensor enabled")
+
+        grippers = []
+        for i, (tool, tool_in_scene) in enumerate(zip(tools, in_scene.tools)):
+            profile = GRIPPER_PROFILES[tool["profile"]]
+            actuator = tool_in_scene.prefix + profile["actuator"]
+            gripper = Gripper(self._model, self._data, actuator, profile["opened"], profile["closed"])
+            gripper.hold(tool_in_scene.home.get(actuator, profile["opened"]))
+            grippers.append(
+                self.GripperData(
+                    instance=gripper,
+                    dout_open=int(tool.get("dout_open", 2 * i)),
+                    dout_close=int(tool.get("dout_close", 2 * i + 1)),
+                    controller=int(tool.get("controller", 0)),
+                )
+            )
+            ports = (grippers[-1].dout_open, grippers[-1].dout_close)
+            if not all(0 <= port < SIM_PLUGIN_IO_PORTS for port in ports):
+                raise ValueError(
+                    f"Robot [{serial_num}] tool {i} digital outputs {ports} out of range "
+                    f"[0, {SIM_PLUGIN_IO_PORTS})"
+                )
+            if not 0 <= grippers[-1].controller < len(controllers_cfg):
+                raise ValueError(
+                    f"Robot [{serial_num}] tool {i} names controller {grippers[-1].controller}, "
+                    f"but the robot has {len(controllers_cfg)}"
+                )
+            self._logger.info(
+                f"Tool [{tool['profile']}] attached to [{tool_in_scene.flange}] as "
+                f"[{tool_in_scene.prefix.rstrip('_')}]; gripper control enabled"
+            )
+
+        robot = FlexivRobot(
+            self._model,
+            self._data,
+            name,
+            joint_names,
+            ft_sensor_prefix=in_scene.prefix if has_ft_sensor else None,
+            grippers=[g.instance for g in grippers],
+        )
+
+        # Initial joint positions [rad] in the robot's joint order. Without `initial_q`, start at
+        # the home pose of the MJCF, the SRDF home pose the controller starts from. Where the
+        # controller starts elsewhere, e.g. a MICO on Elements Studio v3E.2, the config sets it.
+        initial_q = r.get("initial_q")
+        if initial_q is None:
+            initial_q = [in_scene.home[n] for n in joint_names]
+        initial_q = [float(q) for q in initial_q]
+        if len(initial_q) != robot.arm_dof:
+            raise ValueError(
+                f"Robot [{serial_num}] initial_q has {len(initial_q)} values, but the robot "
+                f"has {robot.arm_dof} joints: {robot.short_joint_names}"
+            )
+        self._logger.info(f"Robot [{name}] initial joint positions [rad]: {np.round(initial_q, 4).tolist()}")
+        robot.teleport_to(initial_q)
+
+        # Each joint is driven by the first controller that lists it
+        controllers = []
+        driven = set()
+        for c in controllers_cfg:
+            joints = c["joints"]
+            drives = [j for j in joints if j not in driven]
+            driven.update(drives)
+            velocity_joints = [in_scene.prefix + j for j in c.get("velocity_joints") or []]
+            velocity = [j for j in drives if j in velocity_joints]
+            torque = [j for j in drives if j not in velocity]
+            controller_name = robot_name_from_serial(c["serial_number"])
+            controllers.append(
+                self.ControllerData(
+                    name=controller_name,
+                    serial_number=c["serial_number"],
+                    sim_plugin=flexivsimplugin.UserNode(controller_name),
+                    joints=joints,
+                    positions=[joint_names.index(j) for j in joints],
+                    drives=drives,
+                    velocity_drives=velocity,
+                    velocity_positions=[joints.index(j) for j in velocity],
+                    torque_drives=torque,
+                    torque_positions=[joints.index(j) for j in torque],
+                    has_ft_sensor=ft_sensor(c["serial_number"]),
+                )
+            )
+            if len(controllers_cfg) > 1:
+                short = lambda names: [n.split("/", 1)[-1] for n in names]  # noqa: E731
+                self._logger.info(
+                    f"Controller [{controller_name}]: joints {short(joints)}, drives {short(drives)}, "
+                    f"by velocity {short(velocity)}"
+                )
+
+        return self.SingleRobotData(
+            name=name,
+            prefix=in_scene.prefix,
+            mjcf_path=in_scene.mjcf_path,
+            instance=robot,
+            controllers=controllers,
+            initial_q=initial_q,
+            grippers=grippers,
+        )
 
     @property
     def model(self):
@@ -286,79 +375,100 @@ class BridgeRunner:
         return self._data
 
     def step(self) -> None:
-        """One physics step: exchange states and commands with every robot's controller, then
+        """One physics step: exchange states and commands with every robot's controllers, then
         step the physics."""
         for robot in self._robots:
-            # Publish fresh robot states to all Flexiv Nodes before doing anything else
-            if robot.instance.has_ft_sensor:
-                # "s" variants also report a simulated wrist 6-DoF force-torque sensor reading
-                wrist_force, wrist_torque = robot.instance.wrist_wrench
-                robot_states = flexivsimplugin.SimRobotStates(
-                    self._servo_cycle, robot.instance.q, robot.instance.dq, wrist_force, wrist_torque
-                )
-            else:
-                robot_states = flexivsimplugin.SimRobotStates(
-                    self._servo_cycle, robot.instance.q, robot.instance.dq
-                )
-            robot.sim_plugin.SendRobotStates(robot_states)
+            # Publish fresh robot states to all Flexiv Nodes before doing anything else: to each
+            # controller, its own joints
+            q, dq = robot.instance.q, robot.instance.dq
+            for controller in robot.controllers:
+                controller_q = [q[i] for i in controller.positions]
+                controller_dq = [dq[i] for i in controller.positions]
+                if controller.has_ft_sensor:
+                    # "s" variants also report a simulated wrist 6-DoF force-torque sensor reading
+                    wrist_force, wrist_torque = robot.instance.wrist_wrench
+                    robot_states = flexivsimplugin.SimRobotStates(
+                        self._servo_cycle, controller_q, controller_dq, wrist_force, wrist_torque
+                    )
+                else:
+                    robot_states = flexivsimplugin.SimRobotStates(self._servo_cycle, controller_q, controller_dq)
+                controller.sim_plugin.SendRobotStates(robot_states)
 
         for robot in self._robots:
-            if robot.sim_plugin.connected():
-                # Upon reconnection, set joint torque control mode
-                if not robot.last_connected:
-                    self._logger.info(f"Connected to robot [{robot.name}]")
-                    robot.instance.switch_control_mode(ControlMode.EFFORT)
-
-                # Wait for new commands to arrive before proceeding current cycle
-                timeout_ms = 100
-                if robot.sim_plugin.WaitForRobotCommands(timeout_ms):
-                    # Apply joint torques. The command carries one value per robot joint, in
-                    # controller order; a size mismatch means the controller's robot model does
-                    # not match this MJCF, so apply nothing rather than drive the wrong joints.
-                    target_drives = robot.sim_plugin.robot_commands().target_drives
-                    if len(target_drives) == robot.instance.arm_dof:
-                        robot.instance.apply_torques(target_drives)
-                    elif not robot.size_error_logged:
-                        self._logger.error(
-                            f"Robot [{robot.name}] received {len(target_drives)} joint commands, "
-                            f"but its MJCF has {robot.instance.arm_dof} joints "
-                            f"{robot.instance.short_joint_names}; check that the robot model in Elements "
-                            f"Studio matches the configured MJCF. Commands are ignored."
-                        )
-                        robot.size_error_logged = True
-                else:
-                    self._logger.warning(f"Missed 1 message from [{robot.name}]")
-
-                # Gripper control based on digital output signals. Each gripper has its own pair
-                # of ports, DOUT[0] / DOUT[1] for the first gripper by default: open / close.
-                dout_list = list(robot.sim_plugin.robot_commands().digital_outputs)
-                for i, gripper in enumerate(robot.grippers):
-                    if not dout_list:
-                        break
-                    if dout_list[gripper.dout_open] and gripper.status != GripperStatus.OPENED:
-                        self._logger.info(f"Opening gripper {i} of [{robot.name}]")
-                        gripper.instance.open()
-                        gripper.status = GripperStatus.OPENED
-                    if dout_list[gripper.dout_close] and gripper.status != GripperStatus.CLOSED:
-                        self._logger.info(f"Closing gripper {i} of [{robot.name}]")
-                        gripper.instance.close()
-                        gripper.status = GripperStatus.CLOSED
-
-                robot.last_connected = True
-
-            else:
-                if robot.last_connected:
-                    # Upon disconnection, hold the robot's current pose with the position servos
-                    self._logger.error(f"Disconnected from robot [{robot.name}]")
-                    robot.instance.switch_control_mode(ControlMode.POSITION)
-                    for gripper in robot.grippers:
-                        gripper.status = GripperStatus.INIT
-                robot.last_connected = False
-
+            for index, controller in enumerate(robot.controllers):
+                self._step_controller(robot, index, controller)
             robot.instance.before_step()
 
         mujoco.mj_step(self._model, self._data)
         self._servo_cycle += 1
+
+    def _step_controller(self, robot: "BridgeRunner.SingleRobotData", index: int,
+                         controller: "BridgeRunner.ControllerData") -> None:
+        """Apply one controller's commands to the joints it drives, and its digital outputs to its
+        grippers, or hold those joints while it is disconnected."""
+        if controller.sim_plugin.connected():
+            # Upon reconnection, hand the joints it drives to its commands: torques, or velocities
+            if not controller.last_connected:
+                self._logger.info(f"Connected to robot [{controller.name}]")
+                if controller.torque_drives:
+                    robot.instance.switch_control_mode(ControlMode.EFFORT, controller.torque_drives)
+                if controller.velocity_drives:
+                    robot.instance.drive_velocities(controller.velocity_drives, VELOCITY_DRIVE_DAMPING)
+
+            # Wait for new commands to arrive before proceeding current cycle
+            timeout_ms = 100
+            if controller.sim_plugin.WaitForRobotCommands(timeout_ms):
+                # Apply the commands. They carry one value per controller joint, in controller
+                # order; a size mismatch means the controller's robot model does not match this
+                # MJCF, so apply nothing rather than drive the wrong joints.
+                target_drives = controller.sim_plugin.robot_commands().target_drives
+                if len(target_drives) == len(controller.joints):
+                    if controller.torque_drives:
+                        robot.instance.apply_torques(
+                            [target_drives[i] for i in controller.torque_positions], controller.torque_drives
+                        )
+                    if controller.velocity_drives:
+                        robot.instance.apply_velocities(
+                            [target_drives[i] for i in controller.velocity_positions], controller.velocity_drives
+                        )
+                elif not controller.size_error_logged:
+                    self._logger.error(
+                        f"Robot [{controller.name}] received {len(target_drives)} joint commands, "
+                        f"but it has {len(controller.joints)} joints in the MJCF "
+                        f"{[j.split('/', 1)[-1] for j in controller.joints]}; check that the robot model "
+                        f"in Elements Studio matches the configured MJCF. Commands are ignored."
+                    )
+                    controller.size_error_logged = True
+            else:
+                self._logger.warning(f"Missed 1 message from [{controller.name}]")
+
+            # Gripper control based on digital output signals. Each gripper has its own pair
+            # of ports, DOUT[0] / DOUT[1] for the first gripper by default: open / close.
+            dout_list = list(controller.sim_plugin.robot_commands().digital_outputs)
+            for i, gripper in enumerate(robot.grippers):
+                if not dout_list or gripper.controller != index:
+                    continue
+                if dout_list[gripper.dout_open] and gripper.status != GripperStatus.OPENED:
+                    self._logger.info(f"Opening gripper {i} of [{robot.name}]")
+                    gripper.instance.open()
+                    gripper.status = GripperStatus.OPENED
+                if dout_list[gripper.dout_close] and gripper.status != GripperStatus.CLOSED:
+                    self._logger.info(f"Closing gripper {i} of [{robot.name}]")
+                    gripper.instance.close()
+                    gripper.status = GripperStatus.CLOSED
+
+            controller.last_connected = True
+
+        else:
+            if controller.last_connected:
+                # Upon disconnection, hold the joints it drives where they are with the position
+                # servos
+                self._logger.error(f"Disconnected from robot [{controller.name}]")
+                robot.instance.switch_control_mode(ControlMode.POSITION, controller.drives)
+                for gripper in robot.grippers:
+                    if gripper.controller == index:
+                        gripper.status = GripperStatus.INIT
+            controller.last_connected = False
 
     def run(self, headless: bool = False, duration: Optional[float] = None) -> None:
         """
@@ -372,7 +482,7 @@ class BridgeRunner:
         """
         viewer = None
         if not headless:
-                    viewer = mujoco.viewer.launch_passive(self._model, self._data)
+            viewer = mujoco.viewer.launch_passive(self._model, self._data)
         steps_per_frame = max(1, round(self._model.opt.timestep ** -1 / RENDER_FREQ))
         start = time.monotonic()
         anchor_wall, anchor_sim = start, self._data.time
@@ -388,7 +498,8 @@ class BridgeRunner:
                         for _ in range(steps_per_frame):
                             self.step()
                 for robot in self._robots:
-                    self._update_calibration(robot, viewer)
+                    for controller in robot.controllers:
+                        self._update_calibration(robot, controller, viewer)
                 if viewer is not None:
                     viewer.sync()
 
@@ -401,43 +512,56 @@ class BridgeRunner:
                     anchor_wall, anchor_sim = time.monotonic(), self._data.time
         finally:
             for robot in self._robots:
-                if robot.kinematics_sync is not None:
-                    robot.kinematics_sync.cancel()
-                    robot.kinematics_sync = None
+                for controller in robot.controllers:
+                    if controller.kinematics_sync is not None:
+                        controller.kinematics_sync.cancel()
+                        controller.kinematics_sync = None
             if viewer is not None:
                 viewer.close()
 
-    def _update_calibration(self, robot: "BridgeRunner.SingleRobotData", viewer=None) -> None:
+    def _update_calibration(self, robot: "BridgeRunner.SingleRobotData",
+                            controller: "BridgeRunner.ControllerData", viewer=None) -> None:
         """
         Calibrate a robot once it is connected, see the BridgeRunner docstring: start the RDK
         sync, then apply its result once it arrives.
+
+        Params:
+            robot: The robot to calibrate.
+            controller: Its controller, whose calibration RDK pulls.
+            viewer: The viewer, whose lock guards the model, or None.
         """
-        if robot.kinematics_sync is None:
-            if robot.calibration_tried or not robot.last_connected:
+        if controller.kinematics_sync is None:
+            if controller.calibration_tried or not controller.last_connected:
                 return
-            robot.calibration_tried = True
+            controller.calibration_tried = True
+            if len(robot.controllers) > 1:
+                self._logger.warning(
+                    f"Robot [{controller.name}] is not calibrated: calibrating a robot driven by "
+                    f"several controllers is not supported, so it keeps the nominal kinematics"
+                )
+                return
             try:
                 template = template_path(asset_name_for_mjcf(robot.mjcf_path), robot.mjcf_path)
             except FileNotFoundError as e:
-                self._logger.warning(f"Robot [{robot.name}] is not calibrated: {e}")
+                self._logger.warning(f"Robot [{controller.name}] is not calibrated: {e}")
                 return
-            self._logger.info(f"Pulling the calibration of robot [{robot.serial_number}] through RDK")
-            robot.kinematics_sync = KinematicsSync(robot.serial_number, template)
+            self._logger.info(f"Pulling the calibration of robot [{controller.serial_number}] through RDK")
+            controller.kinematics_sync = KinematicsSync(controller.serial_number, template)
             return
 
         try:
-            kine = robot.kinematics_sync.poll()
+            kine = controller.kinematics_sync.poll()
         except Exception as e:  # noqa: BLE001 -- any failure leaves the nominal kinematics
-            robot.kinematics_sync = None
+            controller.kinematics_sync = None
             self._logger.warning(
-                f"Could not pull the calibration of robot [{robot.serial_number}] through RDK, so "
-                f"it keeps the nominal kinematics of its MJCF. Check that Remote Mode is on in "
+                f"Could not pull the calibration of robot [{controller.serial_number}] through RDK, "
+                f"so it keeps the nominal kinematics of its MJCF. Check that Remote Mode is on in "
                 f"Elements Studio. {e}"
             )
             return
         if kine is None:
             return
-        robot.kinematics_sync = None
+        controller.kinematics_sync = None
 
         try:
             if viewer is None:
@@ -447,11 +571,11 @@ class BridgeRunner:
                     n = apply_to_model(self._model, self._data, robot.prefix, kine)
         except (KeyError, ValueError) as e:
             self._logger.warning(
-                f"Could not apply the calibration of robot [{robot.serial_number}], so it keeps "
-                f"the nominal kinematics of its MJCF: {e}"
+                f"Could not apply the calibration of robot [{controller.serial_number}], so it "
+                f"keeps the nominal kinematics of its MJCF: {e}"
             )
             return
-        self._logger.info(f"Calibrated robot [{robot.name}]: {n} link poses of its MJCF overridden")
+        self._logger.info(f"Calibrated robot [{controller.name}]: {n} link poses of its MJCF overridden")
 
 
 def resolve_paths(config: Dict) -> Dict:
