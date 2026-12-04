@@ -10,9 +10,9 @@ assignees: bsoe-flexiv
 
 ## Version info
 
-- Flexiv MuJoCo: [e.g. v2.1.0]
-- Flexiv Elements Studio: [e.g. v3E.1]
-- MuJoCo: [e.g. 4.1.0]
+- Flexiv MuJoCo: [e.g. v2.2.0]
+- Flexiv Elements Studio: [e.g. v3.8]
+- MuJoCo: [e.g. 3.3.0]
 - OS: [e.g. Ubuntu 22.04, x86_64]
 
 ## How urgent is this bug? Have you found any workarounds?
