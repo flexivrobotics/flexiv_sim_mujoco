@@ -1,0 +1,183 @@
+# Copyright (c) 2026, Flexiv Ltd. All rights reserved.
+"""Tests of the scene, the robot's control modes, its wrist sensor and its gripper."""
+
+import glob
+import os
+import sys
+import unittest
+
+import mujoco
+import numpy as np
+
+REPO_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, REPO_DIR)
+
+from flexiv_mujoco.robot import ControlMode, FlexivRobot, Gripper, _joint_actuator
+from flexiv_mujoco.scene import SceneBuilder
+
+ASSETS = os.path.join(REPO_DIR, "assets", "mjcf")
+GRAV = os.path.join(ASSETS, "grippers", "flexiv_grav", "flexiv_grav.xml")
+
+
+def mjcf_of(asset):
+    return os.path.join(ASSETS, f"flexiv_{asset}", f"flexiv_{asset}.xml")
+
+
+def build(asset, tools=(), position=(0.0, 0.0, 0.0)):
+    """A scene with one robot, at its home pose, and its FlexivRobot."""
+    builder = SceneBuilder()
+    in_scene = builder.add_robot("robot", mjcf_of(asset), position, tools=tools)
+    model, data = builder.compile()
+    return model, data, in_scene
+
+
+def run(model, data, robots, seconds, torques=None):
+    for _ in range(int(seconds / model.opt.timestep)):
+        for robot in robots:
+            if torques is not None:
+                robot.apply_torques(torques(robot))
+            robot.before_step()
+        mujoco.mj_step(model, data)
+
+
+class SceneTest(unittest.TestCase):
+    def test_every_robot_loads(self):
+        """Every robot MJCF attaches to a scene, with its actuated joints and a home pose."""
+        tested = 0
+        for path in sorted(glob.glob(os.path.join(ASSETS, "flexiv_*", "flexiv_*.xml"))):
+            with self.subTest(robot=os.path.basename(path)):
+                builder = SceneBuilder()
+                in_scene = builder.add_robot("robot", path)
+                model, data = builder.compile()
+                self.assertGreaterEqual(len(in_scene.joint_names), 7)
+                robot = FlexivRobot(model, data, "robot", in_scene.joint_names)
+                np.testing.assert_allclose(robot.q, [in_scene.home[n] for n in in_scene.joint_names])
+                tested += 1
+        self.assertGreaterEqual(tested, 19)
+
+    def test_two_robots(self):
+        builder = SceneBuilder()
+        a = builder.add_robot("a", mjcf_of("rizon_4"), (0.0, -0.5, 0.0))
+        b = builder.add_robot("b", mjcf_of("rizon_4"), (0.0, 0.5, 0.0), (0.0, 0.0, 0.0, 1.0))
+        model, data = builder.compile()
+        self.assertTrue(all(n.startswith("a/") for n in a.joint_names))
+        self.assertTrue(all(n.startswith("b/") for n in b.joint_names))
+        self.assertAlmostEqual(data.body("b/base_link").xpos[1], 0.5)
+
+    def test_gripper_on_each_flange(self):
+        """A dual-arm robot takes a gripper on each flange, each its own prefix."""
+        tools = [
+            {"mjcf": GRAV, "prefix": "left_", "flange": "left_arm_flange"},
+            {"mjcf": GRAV, "prefix": "right_", "flange": "right_arm_flange"},
+        ]
+        model, data, in_scene = build("enlight_ll", tools)
+        self.assertEqual([t.flange for t in in_scene.tools], ["robot/left_arm_flange", "robot/right_arm_flange"])
+        for tool in in_scene.tools:
+            # The gripper's joint hangs below its flange
+            body = model.joint(tool.joints[0]).bodyid[0]
+            while body not in (0, model.body(tool.flange).id):
+                body = model.body_parentid[body]
+            self.assertEqual(body, model.body(tool.flange).id)
+
+
+class ControlModeTest(unittest.TestCase):
+    def test_position_mode_holds_home(self):
+        """The servos, with gravity compensation, hold the home pose."""
+        for asset in ["rizon_4", "enlight_ll", "mico_plus"]:
+            with self.subTest(robot=asset):
+                model, data, in_scene = build(asset)
+                robot = FlexivRobot(model, data, "robot", in_scene.joint_names)
+                home = np.array(robot.q)
+                robot.hold_position()
+                run(model, data, [robot], 1.0)
+                self.assertLess(np.abs(np.array(robot.q) - home).max(), 1e-3)
+
+    def test_effort_mode_with_gravity_torques_holds(self):
+        """Commanding the gravity torques, as a robot's controller does, holds the pose."""
+        model, data, in_scene = build("rizon_4")
+        robot = FlexivRobot(model, data, "robot", in_scene.joint_names)
+        dofs = [model.joint(n).dofadr[0] for n in in_scene.joint_names]
+        robot.switch_control_mode(ControlMode.EFFORT)
+        self.assertEqual(robot.control_mode, ControlMode.EFFORT)
+        home = np.array(robot.q)
+        run(model, data, [robot], 1.0, torques=lambda r: data.qfrc_bias[dofs])
+        self.assertLess(np.abs(np.array(robot.q) - home).max(), 1e-3)
+
+    def test_effort_mode_without_torques_falls(self):
+        model, data, in_scene = build("rizon_4")
+        robot = FlexivRobot(model, data, "robot", in_scene.joint_names)
+        robot.teleport_to([0.0, -0.5, 0.0, 1.0, 0.0, 0.5, 0.0])
+        robot.switch_control_mode(ControlMode.EFFORT)
+        q = np.array(robot.q)
+        run(model, data, [robot], 0.3, torques=lambda r: [0.0] * r.arm_dof)
+        self.assertGreater(np.abs(np.array(robot.q) - q).max(), 0.01)
+
+    def test_back_to_position_mode_holds_where_it_is(self):
+        model, data, in_scene = build("rizon_4")
+        robot = FlexivRobot(model, data, "robot", in_scene.joint_names)
+        robot.switch_control_mode(ControlMode.EFFORT)
+        run(model, data, [robot], 0.1, torques=lambda r: [0.0] * r.arm_dof)
+        robot.switch_control_mode(ControlMode.POSITION)
+        q = np.array(robot.q)
+        run(model, data, [robot], 1.0)
+        self.assertLess(np.abs(np.array(robot.q) - q).max(), 0.02)
+
+    def test_torques_are_limited(self):
+        model, data, in_scene = build("rizon_4")
+        robot = FlexivRobot(model, data, "robot", in_scene.joint_names)
+        robot.switch_control_mode(ControlMode.EFFORT)
+        robot.apply_torques([1e6] * robot.arm_dof)
+        mujoco.mj_forward(model, data)
+        for joint, tau in zip(in_scene.joint_names, robot.tau):
+            limit = model.actuator_forcerange[_joint_actuator(model, model.joint(joint).id)][1]
+            self.assertAlmostEqual(tau, limit)
+
+
+class WristSensorTest(unittest.TestCase):
+    def test_sign(self):
+        """The reading is what the side beyond the sensor exerts on the rest of the robot, as the
+        Isaac Sim bridge reports it: a push on the flange adds to it as it is."""
+        model, data, in_scene = build("rizon_4s")
+        robot = FlexivRobot(model, data, "robot", in_scene.joint_names, ft_sensor_prefix="robot/")
+        self.assertTrue(robot.has_ft_sensor)
+        robot.hold_position()
+        flange = model.body("robot/flange").id
+        site = model.site("robot/link7_ft_sensor").id
+
+        def force_in_world(push):
+            """The sensor's force, in the world, once the arm is at rest under the push."""
+            data.xfrc_applied[flange, :3] = push
+            run(model, data, [robot], 2.0)
+            self.assertLess(np.abs(robot.dq).max(), 1e-5)
+            return data.site_xmat[site].reshape(3, 3) @ np.array(robot.wrist_wrench[0])
+
+        free = force_in_world([0.0, 0.0, 0.0])
+        push = np.array([0.0, 0.0, 10.0])
+        np.testing.assert_allclose(force_in_world(push) - free, push, atol=1e-3)
+
+    def test_no_sensor_reads_zero(self):
+        model, data, in_scene = build("rizon_4")
+        robot = FlexivRobot(model, data, "robot", in_scene.joint_names)
+        self.assertFalse(robot.has_ft_sensor)
+        self.assertEqual(robot.wrist_wrench, ([0.0] * 3, [0.0] * 3))
+
+
+class GripperTest(unittest.TestCase):
+    def test_open_and_close(self):
+        # Raised, so the gripper clears the floor at the home pose
+        model, data, in_scene = build("enlight_l", [{"mjcf": GRAV, "prefix": "grav_", "flange": "flange"}],
+                                      position=(0.0, 0.0, 0.5))
+        tool = in_scene.tools[0]
+        gripper = Gripper(model, data, tool.prefix + "finger_width_joint", 0.1, 0.0)
+        robot = FlexivRobot(model, data, "robot", in_scene.joint_names, grippers=[gripper])
+        joint = data.joint(tool.prefix + "finger_width_joint")
+        gripper.open()
+        run(model, data, [robot], 1.0)
+        self.assertGreater(joint.qpos[0], 0.09)
+        gripper.close()
+        run(model, data, [robot], 1.0)
+        self.assertLess(joint.qpos[0], 0.01)
+
+
+if __name__ == "__main__":
+    unittest.main()

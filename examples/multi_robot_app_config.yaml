@@ -1,0 +1,60 @@
+# Multi-robot configuration: two Enlight L robots, each with its own Elements Studio, in the example
+# environment. (For one robot with two arms, such as an Enlight LL, see enlight_ll_app_config.yaml.)
+#
+# NOTE:
+# Add or remove [serial_number] blocks to control which robots are added to the scene.
+# Set each robot's `serial_number` to match the simulated robots you created in Flexiv Elements Studio.
+# The `mjcf` and `env_mjcf` paths may be absolute, or relative to the root of this repo.
+# The robot MJCFs are flexiv_sim_assets, the assets/ submodule, at the release this repo is
+# tested with. To use another release, point `mjcf` at a checkout of it, e.g.
+# /path/to/flexiv_sim_assets/mjcf/flexiv_<robot>/flexiv_<robot>.xml; its kinematics/ calibrates the robot.
+robots:
+  - serial_number: "Enlight L-000001" # Serial number of robot 1
+    mjcf: "assets/mjcf/flexiv_enlight_l/flexiv_enlight_l.xml" # Robot 1 MJCF
+    position:                     # Position in world frame to put robot 1
+      x: -0.69
+      y: -0.45
+      z: 0.72
+    orientation:                  # Orientation (quaternion) in world frame to put robot 1
+      w: 1.0
+      x: 0.0
+      y: 0.0
+      z: 0.0
+
+  - serial_number: "Enlight L-000002" # Serial number of robot 2
+    mjcf: "assets/mjcf/flexiv_enlight_l/flexiv_enlight_l.xml" # Robot 2 MJCF
+    position:                     # Position in world frame to put robot 2
+      x: -0.69
+      y: 0.32
+      z: 0.72
+    orientation:                  # Orientation (quaternion) in world frame to put robot 2
+      w: 1.0
+      x: 0.0
+      y: 0.0
+      z: 0.0
+
+  # More robots ...
+
+# Example environment (an assembly fixture with a pallet). Position each robot to match the
+# fixture's mounting plates in this scene.
+env_mjcf: "examples/assets/example_env.xml"
+
+# One or more cameras to add to the scene. Each shows in the viewer's camera list, and renders
+# with mujoco.Renderer in your own code.
+# NOTE: Add or remove [name] blocks to control which cameras are added to the scene.
+#       Remove or comment out the whole [cameras] section if no camera is needed.
+# cameras:
+#   - name: "camera_1"        # Unique name of camera 1
+#     resolution: [1280, 720] # Resolution of camera 1 [pixels]
+#     fovy: 45.0              # Vertical field of view of camera 1 [deg]
+#     position:               # Position in world frame to put camera 1
+#       x: 1.0
+#       y: 0.0
+#       z: 1.6
+#     orientation:            # Orientation (quaternion) in world frame to put camera 1; the camera
+#       w: 0.6                # looks along its -z axis, with +y up
+#       x: 0.37
+#       y: 0.37
+#       z: 0.6
+#
+#   # More cameras ...

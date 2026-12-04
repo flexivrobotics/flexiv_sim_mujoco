@@ -1,0 +1,67 @@
+# Dual-arm robot configuration: one MICO Plus (two 7-DoF arms on a 2-joint waist) in an empty
+# environment.
+#
+# NOTE:
+# A dual-arm robot is ONE robot with one serial number: its controller drives both arms and the
+# waist, so it is one [serial_number] block, not two. Set `serial_number` to match the simulated
+# robot you created in Flexiv Elements Studio, and pick the MJCF of the same model:
+#   flexiv_mico_core    (14 joints: left arm, right arm)
+#   flexiv_mico_plus    (16 joints: waist joint 1-2, left arm, right arm)
+#   flexiv_mico_ultra_d, flexiv_mico_ultra_o (16 joints: waist joint 1-2, left arm, right arm)
+# The `mjcf` and `env_mjcf` paths may be absolute, or relative to the root of this repo.
+# The robot MJCFs are flexiv_sim_assets, the assets/ submodule, at the release this repo is
+# tested with. To use another release, point `mjcf` at a checkout of it, e.g.
+# /path/to/flexiv_sim_assets/mjcf/flexiv_<robot>/flexiv_<robot>.xml; its kinematics/ calibrates the robot.
+robots:
+  - serial_number: "MICO Plus-000001" # Serial number of robot 1
+    mjcf: "assets/mjcf/flexiv_mico_plus/flexiv_mico_plus.xml" # Robot 1 MJCF
+    position:                     # Position in world frame to put robot 1
+      x: 0.0
+      y: 0.0
+      z: 0.0
+    orientation:                  # Orientation (quaternion) in world frame to put robot 1
+      w: 1.0
+      x: 0.0
+      y: 0.0
+      z: 0.0
+    # Initial joint positions [rad], one per joint in controller order (waist joints first, then
+    # the left arm, then the right arm). Without it, the robot starts at the home pose of its MJCF.
+    # Elements Studio v3E.2's controller starts a MICO at the home pose below instead, and stops
+    # on a predicted self-collision when the robot starts elsewhere, so keep it. For a MICO Core,
+    # which has no waist, leave out the two waist values.
+    initial_q: [0.0, 0.0,
+                0.0, -0.6981317, 0.0, 1.5707963, 0.0, -0.8726646, 0.0,
+                0.0, 0.6981317, 0.0, -1.5707963, 0.0, 0.8726646, 0.0]
+    # Optional joint order override, the joint names without the robot's prefix. By default it is
+    # the joint order of the MJCF, which is the controller's; set it only if the two disagree.
+    # joint_order: [body_joint1, body_joint2,
+    #               left_arm_joint1, ..., right_arm_joint7]
+    # Optional end-effector tools, one per arm. Each tool MJCF is attached at the given flange at
+    # load time, and gripper control is enabled.
+    #   mjcf:       path to the tool MJCF (absolute, or relative to the root of this repo), a
+    #               gripper of flexiv_sim_assets' mjcf/grippers/
+    #   profile:    built-in gripper profile in flexiv_mujoco_bridge_app.py (GRIPPER_PROFILES).
+    #               Currently: grav.
+    #   mount_name: prefix of the tool's names on the robot, unique per robot. Defaults to profile.
+    #   flange:     flange body to attach it to: left_arm_flange or right_arm_flange.
+    #   dout_open / dout_close: digital outputs that open / close this gripper. Default to
+    #               0 / 1 for the first tool, 2 / 3 for the second, and so on.
+    # Remove or comment out this block for bare arms (no grippers).
+    tools:
+      - mjcf: "assets/mjcf/grippers/flexiv_grav/flexiv_grav.xml"
+        profile: "grav"
+        mount_name: "left_gripper"
+        flange: "left_arm_flange"
+        dout_open: 0
+        dout_close: 1
+      - mjcf: "assets/mjcf/grippers/flexiv_grav/flexiv_grav.xml"
+        profile: "grav"
+        mount_name: "right_gripper"
+        flange: "right_arm_flange"
+        dout_open: 2
+        dout_close: 3
+
+  # More robots ...
+
+# Empty environment (a floor only), so a robot at the origin sits correctly on the floor.
+env_mjcf: "examples/assets/empty_env.xml"

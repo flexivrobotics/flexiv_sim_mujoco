@@ -1,0 +1,38 @@
+# Dual-arm robot configuration: one Enlight LL (two 7-DoF Enlight L arms, no waist) in an empty
+# environment.
+#
+# NOTE:
+# A dual-arm robot is ONE robot with one serial number: its controller drives both arms, so it is
+# one [serial_number] block, not two. Set `serial_number` to match the simulated robot you created
+# in Flexiv Elements Studio.
+#
+# Where the two arms are mounted is part of an Enlight LL's calibration, not of the model, so the
+# bundled flexiv_enlight_ll MJCF mounts them at the model's nominal places. The bridge app moves
+# them to where the robot has them once it connects and pulls the robot's calibration.
+# The `mjcf` and `env_mjcf` paths may be absolute, or relative to the root of this repo.
+# The robot MJCFs are flexiv_sim_assets, the assets/ submodule, at the release this repo is
+# tested with. To use another release, point `mjcf` at a checkout of it, e.g.
+# /path/to/flexiv_sim_assets/mjcf/flexiv_<robot>/flexiv_<robot>.xml; its kinematics/ calibrates the robot.
+robots:
+  - serial_number: "Enlight LL-000001" # Serial number of robot 1
+    mjcf: "assets/mjcf/flexiv_enlight_ll/flexiv_enlight_ll.xml" # Robot 1 MJCF
+    position:                     # Position in world frame to put robot 1
+      x: 0.0
+      y: 0.0
+      z: 0.0
+    orientation:                  # Orientation (quaternion) in world frame to put robot 1
+      w: 1.0
+      x: 0.0
+      y: 0.0
+      z: 0.0
+    # Optional initial joint positions [rad], one per joint in controller order (the left arm, then
+    # the right arm). Defaults to the home pose of the MJCF, which is the home pose the controller
+    # starts from.
+    # initial_q: [0.0, -0.698, 0.0, 1.571, 0.0, -0.873, 0.0,
+    #             0.0, -0.698, 0.0, 1.571, 0.0, -0.873, 0.0]
+    # Optional end-effector tools, one per arm: see mico_app_config.yaml for the `tools` block.
+
+  # More robots ...
+
+# Empty environment (a floor only), so a robot at the origin sits correctly on the floor.
+env_mjcf: "examples/assets/empty_env.xml"
