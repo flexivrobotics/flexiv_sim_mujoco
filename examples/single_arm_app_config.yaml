@@ -1,4 +1,4 @@
-# Single-arm configuration: one Rizon 4 in an empty environment.
+# Single-arm configuration: one Enlight L in an empty environment.
 #
 # NOTE:
 # Add or remove [serial_number] blocks to control which robots are added to the scene.
@@ -8,8 +8,8 @@
 # tested with. To use another release, point `mjcf` at a checkout of it, e.g.
 # /path/to/flexiv_sim_assets/mjcf/flexiv_<robot>/flexiv_<robot>.xml; its kinematics/ calibrates the robot.
 robots:
-  - serial_number: "Rizon 4-123456" # Serial number of robot 1
-    mjcf: "assets/mjcf/flexiv_rizon_4/flexiv_rizon_4.xml" # Robot 1 MJCF
+  - serial_number: "Enlight L-123456" # Serial number of robot 1
+    mjcf: "assets/mjcf/flexiv_enlight_l/flexiv_enlight_l.xml" # Robot 1 MJCF
     position:                     # Position in world frame to put robot 1
       x: 0.0
       y: 0.0
@@ -25,11 +25,11 @@ robots:
     #            of flexiv_sim_assets' mjcf/grippers/
     #   profile: built-in gripper profile in flexiv_mujoco_bridge_app.py (GRIPPER_PROFILES).
     #            Currently: grav.
-    # Uncomment to add a Grav gripper. Make sure the tool clears the floor at the home pose: a tool
-    # that reaches the ground makes Elements Studio fault on the contact force
-    # (Robot_Error_EstPayloadExceedMaxLimitMsg). Raise the robot, e.g. z: 0.3, or mount it on a
-    # table in your environment. Also configure the same tool in Elements Studio, so its controller
-    # models the mass.
+    # Uncomment to add a Grav gripper. Make sure the tool clears the floor at the home pose: an
+    # Enlight L's flange points down about 0.12 m above its base, so a tool reaches the ground, and
+    # Elements Studio faults on the contact force (Robot_Error_EstPayloadExceedMaxLimitMsg). Raise
+    # the robot, e.g. z: 0.3, or mount it on a table in your environment. Also configure the same
+    # tool in Elements Studio, so its controller models the mass.
     # tool:
     #   mjcf: "assets/mjcf/grippers/flexiv_grav/flexiv_grav.xml"
     #   profile: "grav"

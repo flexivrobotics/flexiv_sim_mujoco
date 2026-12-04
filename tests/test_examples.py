@@ -36,7 +36,7 @@ class BridgeConfigTest(unittest.TestCase):
         import flexiv_mujoco_bridge_app as app
 
         configs = sorted(glob.glob(os.path.join(EXAMPLES, "*_app_config.yaml")))
-        self.assertGreaterEqual(len(configs), 3)
+        self.assertGreaterEqual(len(configs), 4)
         for path in configs:
             with self.subTest(config=os.path.basename(path)):
                 with open(path) as f:

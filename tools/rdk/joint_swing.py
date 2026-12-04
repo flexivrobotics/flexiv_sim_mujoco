@@ -1,77 +1,74 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026, Flexiv Ltd. All rights reserved.
 #
-# Swing all joints of a robot's arm back and forth around the home pose, by
-# alternating MoveJ primitives. Useful to see a simulated robot move in MuJoCo,
-# and to check the whole loop: the swing only finishes when the joint states
-# coming back from MuJoCo reach every target.
+# Swing all joints of every arm of a robot, e.g. both arms of an Enlight LL or a
+# MICO, back and forth around the home pose, by alternating MoveJ primitives sent
+# to all arms at once. Useful to see a simulated dual-arm robot move in MuJoCo.
 #
 # Based on the RDK example intermediate1_non_realtime_joint_position_control.py,
 # but uses primitive execution instead of streamed joint position commands.
 #
-# Needs flexivrdk 1.9, the RDK release line of Elements Studio v3.11.x. A robot
-# on external axes, e.g. one arm of an AICO2 on its torso, swings its arm and
-# keeps its external axes where they are. Enable Remote Mode in Elements Studio
-# first, then run, e.g.
-#   python3 joint_swing.py "Rizon 4-123456" --amplitude 6 --cycles 3
+# Needs flexivrdk 2.1, the RDK release line of Elements Studio v3E.1. Enable Remote
+# Mode in Elements Studio first, then run, e.g.
+#   python3 joint_swing.py "Enlight LL-123456" --amplitude 6 --cycles 3
 
 import sys
 import time
 import math
 import argparse
 import logging
-import flexivrdk  # pip install "flexivrdk==1.9.*", the RDK release line of Elements Studio v3.11.x
+import flexivrdk  # pip install "flexivrdk==2.1.*", the RDK release line of Elements Studio v3E.1
 
 logging.basicConfig(level=logging.INFO, format="[%(asctime)s] [Example] [%(levelname)s] %(message)s")
 logger = logging.getLogger()
 
 
-def arm_and_external_deg(robot):
-    """The arm's joint positions and the external axes' [deg]. RDK 1.9's joint states list the
-    external axes first, then the arm."""
-    q = [math.degrees(qi) for qi in robot.states().q]
-    n_e = robot.info().DoF_e
-    return q[n_e:], q[:n_e]
-
-
-def wait_until_reached(robot, target_deg, tol_deg=0.5, timeout=10.0):
-    """Block until every joint of the arm is within tol_deg of its target."""
+def wait_until_reached(robot, groups, targets_deg, tol_deg=0.5, timeout=10.0):
+    """Block until every group's joints are within tol_deg of its target."""
     start = time.time()
     while time.time() - start < timeout:
         if robot.fault():
             raise RuntimeError("Fault occurred on the connected robot")
-        arm, _ = arm_and_external_deg(robot)
-        if max(abs(qi - t) for qi, t in zip(arm, target_deg)) < tol_deg:
+        states = robot.states()
+        if all(
+            max(abs(math.degrees(q) - t) for q, t in zip(states[g].q, targets_deg[g])) < tol_deg
+            for g in groups
+        ):
             return
         time.sleep(0.02)
-    raise RuntimeError("Timed out waiting for the arm to reach the target")
+    raise RuntimeError("Timed out waiting for the arms to reach the target")
 
 
-def wait_until_settled(robot, timeout=15.0):
-    """Block until every joint of the arm has stopped moving, e.g. after Home."""
+def wait_until_settled(robot, groups, timeout=15.0):
+    """Block until every joint of every group has stopped moving, e.g. after Home."""
     start = time.time()
     still = 0
     while time.time() - start < timeout:
         if robot.fault():
             raise RuntimeError("Fault occurred on the connected robot")
-        moving = any(abs(dq) > 0.005 for dq in robot.states().dq)
+        states = robot.states()
+        moving = any(abs(dq) > 0.005 for g in groups for dq in states[g].dq)
         still = 0 if moving else still + 1
         if still >= 25:  # 0.5 s without motion
             return
         time.sleep(0.02)
-    raise RuntimeError("Timed out waiting for the arm to settle")
+    raise RuntimeError("Timed out waiting for the arms to settle")
 
 
-def move_j(robot, target_deg, external_deg):
-    """MoveJ the arm to a target, keeping the external axes at theirs. RDK 1.9's JPos takes
-    exactly 7 arm and 6 external axis positions."""
-    external = (list(external_deg) + [0.0] * 6)[:6]
-    robot.ExecutePrimitive("MoveJ", {"target": flexivrdk.JPos(target_deg, external)})
+def move_j(robot, groups, targets_deg, keep_ext_axes):
+    """MoveJ every arm to its target at once, each arm on its own joint group. With
+    keep_ext_axes, the arms' primitives leave the external axes where they are."""
+    args = {}
+    for g in groups:
+        args[g] = flexivrdk.PrimitiveArgs("MoveJ", {"target": flexivrdk.JPos(targets_deg[g], [0.0] * 6)})
+        if keep_ext_axes:
+            args[g].external_axis_control = False
+    robot.ExecutePrimitive(args)
 
 
 def main():
     argparser = argparse.ArgumentParser()
-    argparser.add_argument("robot_sn", help="Serial number of the robot, e.g. Rizon 4-123456")
+    argparser.add_argument("robot_sn", help="Serial number of the robot, e.g. Enlight LL-123456")
     argparser.add_argument("--amplitude", type=float, default=6.0, help="Swing amplitude [deg]")
     argparser.add_argument("--cycles", type=int, default=5, help="Number of swings (0: forever)")
     args = argparser.parse_args()
@@ -85,41 +82,51 @@ def main():
             logger.error("Fault cannot be cleared, exiting ...")
             return 1
 
-    # Enable the robot, make sure the E-stop is released
-    logger.info("Enabling the robot ...")
-    robot.Enable()
+    # Servo on the robot, make sure the E-stop is released
+    logger.info("Servo on the robot ...")
+    robot.ServoOn()
     while not robot.operational():
         time.sleep(1)
     logger.info("Robot is now operational")
 
+    # Every arm of the robot, e.g. ARM_1 and ARM_2 of a dual-arm robot
+    groups = list(robot.info().single_arm_groups)
+    logger.info(f"Arms: {[g.name for g in groups]}")
+
+    # The arms of a robot with external axes, e.g. a MICO's waist, would both command the axes, so
+    # their primitives leave the axes where they are. Home would move them too, so skip it and
+    # swing around the current pose.
+    keep_ext_axes = robot.info().DoF.get(flexivrdk.JointGroup.EXT_AXIS, 0) > 0
+
     robot.SwitchMode(flexivrdk.Mode.NRT_PRIMITIVE_EXECUTION)
-    logger.info("Moving to home pose")
-    robot.ExecutePrimitive("Home", {})
-    time.sleep(0.2)
-    wait_until_settled(robot)
+    if not keep_ext_axes:
+        logger.info("Moving to home pose")
+        robot.ExecutePrimitive({g: flexivrdk.PrimitiveArgs("Home", {}) for g in groups})
+        time.sleep(0.2)
+        wait_until_settled(robot, groups)
 
-    home_deg, external_deg = arm_and_external_deg(robot)
-    logger.info(f"Home joint positions [deg]: {[round(q, 1) for q in home_deg]}")
-    if external_deg:
-        logger.info(f"External axes, kept [deg]: {[round(q, 1) for q in external_deg]}")
+    states = robot.states()
+    home_deg = {g: [math.degrees(q) for q in states[g].q] for g in groups}
+    for g in groups:
+        logger.info(f"[{g.name}] Home joint positions [deg]: {[round(q, 1) for q in home_deg[g]]}")
 
-    # Alternate between home + amplitude and home - amplitude on every joint
+    # Alternate between home + amplitude and home - amplitude on every joint of every arm
     cycle = 0
     sign = 1.0
     while args.cycles == 0 or cycle < 2 * args.cycles:
-        target = [q + sign * args.amplitude for q in home_deg]
-        move_j(robot, target, external_deg)
-        wait_until_reached(robot, target)
-        # Let the arm come to rest before reversing: preempting a MoveJ while the arm still
-        # moves commands a sudden reversal, which trips collision detection
-        wait_until_settled(robot)
+        targets = {g: [q + sign * args.amplitude for q in home_deg[g]] for g in groups}
+        move_j(robot, groups, targets, keep_ext_axes)
+        wait_until_reached(robot, groups, targets)
+        # Let the arms come to rest before reversing: preempting a MoveJ while the arms still
+        # move commands a sudden reversal, which trips collision detection
+        wait_until_settled(robot, groups)
         logger.info(f"Swing {cycle // 2 + 1}: {'+' if sign > 0 else '-'}{args.amplitude} deg reached")
         sign = -sign
         cycle += 1
 
     # Back to home
-    move_j(robot, home_deg, external_deg)
-    wait_until_reached(robot, home_deg)
+    move_j(robot, groups, home_deg, keep_ext_axes)
+    wait_until_reached(robot, groups, home_deg)
     logger.info("Back at home, done")
     return 0
 
