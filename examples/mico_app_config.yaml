@@ -24,12 +24,14 @@ robots:
       x: 0.0
       y: 0.0
       z: 0.0
-    # Optional initial joint positions [rad], one per joint in controller order (waist joints first,
-    # then the left arm, then the right arm). Defaults to the home pose of the MJCF, which is the
-    # home pose the controller starts from.
-    # initial_q: [0.0, 0.0,
-    #             0.0, -0.698, 0.0, 1.571, 0.0, -0.873, 0.0,
-    #             0.0, 0.698, 0.0, -1.571, 0.0, 0.873, 0.0]
+    # Initial joint positions [rad], one per joint in controller order (waist joints first, then
+    # the left arm, then the right arm). Without it, the robot starts at the home pose of its MJCF.
+    # Elements Studio v3E.2's controller starts a MICO at the home pose below instead, and stops
+    # on a predicted self-collision when the robot starts elsewhere, so keep it. For a MICO Core,
+    # which has no waist, leave out the two waist values.
+    initial_q: [0.0, 0.0,
+                0.0, -0.6981317, 0.0, 1.5707963, 0.0, -0.8726646, 0.0,
+                0.0, 0.6981317, 0.0, -1.5707963, 0.0, 0.8726646, 0.0]
     # Optional joint order override, the joint names without the robot's prefix. By default it is
     # the joint order of the MJCF, which is the controller's; set it only if the two disagree.
     # joint_order: [body_joint1, body_joint2,

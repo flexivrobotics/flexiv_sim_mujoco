@@ -6,7 +6,7 @@ Use this tool when you want an MJCF file that carries one robot's per-unit kinem
 
 ## Requirements
 
-The environment `setup_ws.sh` creates, `.venv/`, has everything the tool needs: MuJoCo, `flexivrdk` and PyYAML. Use the `flexivrdk` that matches the robot's software, e.g. 2.1 for Elements Studio v3E.1.
+The environment `setup_ws.sh` creates, `.venv/`, has everything the tool needs: MuJoCo, `flexivrdk` and PyYAML. Use the `flexivrdk` that matches the robot's software, e.g. 2.2 for Elements Studio v3E.2.
 
 RDK must be able to reach the robot: Remote Mode (*Ethernet*) must be on in Elements Studio, and for a simulated robot, it must be connected to the bridge app.
 

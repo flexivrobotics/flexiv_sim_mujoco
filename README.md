@@ -45,14 +45,14 @@ Each release of Flexiv MuJoCo works with specific versions of Flexiv Elements St
 
 Flexiv MuJoCo's releases share their version numbers with Flexiv Isaac Sim's: a release works with the same Elements Studio, Flexiv Sim Plugin and Flexiv RDK as the Flexiv Isaac Sim release of the same major and minor version.
 
-This `v2.x` branch is the release line for Elements Studio v3E.x, which simulates the Enlight and MICO series. This release is for Elements Studio v3E.1, with Flexiv Sim Plugin 2.1, Flexiv RDK 2.1 and Flexiv Sim Assets v1.0.0. For Elements Studio v3.11.x, which simulates the Rizon and AICO series, use the `v1.x` branch. For an earlier release, check out its release tag, e.g. `git checkout v1.5.0`.
+This `v2.x` branch is the release line for Elements Studio v3E.x, which simulates the Enlight and MICO series. Its latest release is for Elements Studio v3E.2, with Flexiv Sim Plugin 2.2, Flexiv RDK 2.2 and Flexiv Sim Assets v1.0.0. For Elements Studio v3E.1, check out the release for it: `git checkout v2.1.0`. For Elements Studio v3.11.x, which simulates the Rizon and AICO series, use the `v1.x` branch. For an earlier release, check out its release tag, e.g. `git checkout v1.5.0`.
 
-Of the robots in this repo, Elements Studio v3E.1 simulates the Enlight L only. Its later packages also include the Enlight LL's and the MICO series' controllers, but can't create a simulation of them, so their configuration files here are untested with v3E.1.
+Elements Studio v3E.2 simulates every robot in this repo's configuration files: the Enlight L, the Enlight LL, and the MICO Core, Plus and Ultra. A MICO has to start at the home pose of Elements Studio v3E.2's controller, which `examples/mico_app_config.yaml` sets with `initial_q`.
 
 
 ## Pre-requisites
 
-Before using Flexiv MuJoCo, install Flexiv Elements Studio v3E.1 and create a simulated robot by following [Flexiv Elements Studio Setup](https://github.com/flexivrobotics/flexiv_sim_plugin/blob/v2.1.0/docs/elements_studio_setup.md).
+Before using Flexiv MuJoCo, install Flexiv Elements Studio v3E.2 and create a simulated robot by following [Flexiv Elements Studio Setup](https://github.com/flexivrobotics/flexiv_sim_plugin/blob/v2.2.0/docs/elements_studio_setup.md).
 
 Elements Studio runs on Ubuntu 22.04 only. On a newer Ubuntu, run it in a container instead of installing it, see [Run Elements Studio in a container](#run-elements-studio-in-a-container).
 
@@ -99,9 +99,9 @@ From this repo, run the setup:
 
 It needs Python 3.12 or 3.14, with its `venv` module (on Ubuntu, the `python3.12-venv` or `python3.14-venv` package). It uses `python3`; pass another with `--python`, e.g. `--python python3.12`. Run the commands in later sections from the root of this repo, with the environment's Python, `.venv/bin/python`.
 
-The setup installs the newest 2.1.x release of `flexivsimplugin`, the release line this release supports, so re-running it picks up plugin bug fixes. To install a specific version instead, pass it with `--plugin-version`, e.g. `--plugin-version 2.1.0`.
+The setup installs the newest 2.2.x release of `flexivsimplugin`, the release line this release supports, so re-running it picks up plugin bug fixes. To install a specific version instead, pass it with `--plugin-version`, e.g. `--plugin-version 2.2.0`.
 
-Flexiv RDK only connects to the Elements Studio version it was released for. The setup installs the newest 2.1.x release, 2.1.0, which is for Elements Studio v3E.1. To install a specific version instead, pass it with `--rdk-version`, and add `--rdk-test-pypi` for a release candidate on the PyPI test server. With the wrong release, RDK fails with "Version of this client is incompatible with robot", and the Bridge App keeps the robot's nominal kinematics.
+Flexiv RDK only connects to the Elements Studio version it was released for. The setup installs the newest 2.2.x release, which is for Elements Studio v3E.2. To install a specific version instead, pass it with `--rdk-version`, and add `--rdk-test-pypi` for a release candidate on the PyPI test server. With the wrong release, RDK fails with "Version of this client is incompatible with robot", and the Bridge App keeps the robot's nominal kinematics.
 
 ## Verify setup
 
@@ -149,9 +149,7 @@ Drive the robot through RDK, with Remote Mode still on. [tools/rdk/joint_swing.p
 
 In Remote Mode, Elements Studio's jogging and free-drive controls are disabled, so drive the robot through RDK, see [Control the simulated robot(s) programmatically](#control-the-simulated-robots-programmatically).
 
-[tools/rdk/contact_force_check.py](tools/rdk/contact_force_check.py) checks force control: it presses the flange onto the ground with a target force, and checks the force Elements Studio measures. Run it on a robot without a tool, standing on the ground of the empty environment:
-
-    .venv/bin/python tools/rdk/contact_force_check.py "Enlight L-123456" --force 10
+[tools/rdk/contact_force_check.py](tools/rdk/contact_force_check.py) presses the flange onto the ground, or a block's top with `--surface-z`, with force control, and checks the contact force Elements Studio measures; run it with `--help` for its options.
 
 ## After the first run
 
@@ -174,6 +172,7 @@ Alternatively, you can leave the simulated robot running and just restart the Mu
 A dual-arm robot, such as Enlight LL, MICO Core, MICO Plus or MICO Ultra, is **one** robot: one serial number and one controller drive both arms and any waist joints (external robot axes). So it is a single robot block in the configuration file, not two, and it needs only one Elements Studio.
 
 1. Edit the configuration file `examples/mico_app_config.yaml`: set `serial_number` to the simulated robot you created in Elements Studio, and `mjcf` to the MJCF of the same model.
+   Keep its `initial_q`: Elements Studio v3E.2's controller starts a MICO at that home pose, not at the one of the MJCF, and stops when the robot starts elsewhere. For a MICO Core, which has no waist, leave out the first two values.
    For an Enlight LL, use `enlight_ll_app_config.yaml` instead. Where its two arms are mounted is part of the robot's calibration, so the bundled `enlight_ll` MJCF has both arms at the origin, overlapping, until the app [calibrates the robot](#robot-calibration) once it connects.
 2. Start Flexiv-MuJoCo Bridge App using configurations in `mico_app_config.yaml` (or `enlight_ll_app_config.yaml`):
 
