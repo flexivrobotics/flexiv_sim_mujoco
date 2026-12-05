@@ -10,8 +10,8 @@ assignees: bsoe-flexiv
 
 ## Version info
 
-- Flexiv MuJoCo: [e.g. v1.5.0]
-- Flexiv Elements Studio: [e.g. v3.11.4]
+- Flexiv MuJoCo: [e.g. v2.1.0]
+- Flexiv Elements Studio: [e.g. v3E.1]
 - MuJoCo: [e.g. 4.1.0]
 - OS: [e.g. Ubuntu 22.04, x86_64]
 

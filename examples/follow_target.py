@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026, Flexiv Ltd. All rights reserved.
 #
-# Follow-target example, without Elements Studio: a Rizon 4's flange follows a
+# Follow-target example, without Elements Studio: an Enlight L's flange follows a
 # target cube, with the flange pointing down. Drag the cube in the viewer:
 # double-click it to select it, then hold Ctrl and drag with the right mouse
 # button to move it. The robot moves by differential inverse kinematics and its
@@ -29,7 +29,7 @@ from flexiv_mujoco.ik import DifferentialIK
 from flexiv_mujoco.robot import FlexivRobot
 from flexiv_mujoco.scene import SceneBuilder
 
-ROBOT_MJCF = os.path.join(REPO_DIR, "assets", "mjcf", "flexiv_rizon_4", "flexiv_rizon_4.xml")
+ROBOT_MJCF = os.path.join(REPO_DIR, "assets", "mjcf", "flexiv_enlight_l", "flexiv_enlight_l.xml")
 ENV_MJCF = os.path.join(REPO_DIR, "examples", "assets", "empty_env.xml")
 ROBOT_NAME = "flexiv_robot"
 TARGET = "TargetCube"
@@ -38,10 +38,11 @@ TARGET = "TargetCube"
 FLANGE_DOWN = np.array([0.0, 0.0, 1.0, 0.0])
 # Where the target starts: in front of the robot, which reaches it with the flange
 # pointing down
-START_POSITION = [0.6, 0.0, 0.4]
-# The targets of a headless run: poses a Rizon 4 reaches with the flange pointing
-# down. A target out of reach stops at a joint limit, short of the target.
-HEADLESS_TARGETS = [[0.6, 0.0, 0.4], [0.5, 0.2, 0.3], [0.5, -0.2, 0.3]]
+START_POSITION = [0.4, 0.0, 0.4]
+# The targets of a headless run: poses an Enlight L reaches with the flange pointing
+# down, with joint 6 clear of its limit. Higher ones, e.g. (0.45, -0.15, 0.5),
+# stop at that limit, short of the target.
+HEADLESS_TARGETS = [[0.4, 0.0, 0.4], [0.35, 0.2, 0.3], [0.35, -0.2, 0.3]]
 RENDER_FREQ = 60.0
 
 
@@ -57,12 +58,12 @@ def build():
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="A Rizon 4's flange follows a target cube.")
+    parser = argparse.ArgumentParser(description="An Enlight L's flange follows a target cube.")
     parser.add_argument("--headless", action="store_true",
                         help="Run without the viewer: move the target through each --target, then report")
     parser.add_argument("--target", type=float, nargs=3, action="append", metavar=("X", "Y", "Z"),
-                        help="With --headless, a target position [m]; repeat for several (default: three a "
-                             "Rizon 4 reaches)")
+                        help="With --headless, a target position [m]; repeat for several (default: three an "
+                             "Enlight L reaches)")
     parser.add_argument("--settle", type=float, default=3.0, help="With --headless, seconds per target")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="[%(name)s] [%(levelname)s] %(message)s")

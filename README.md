@@ -45,12 +45,14 @@ Each release of Flexiv MuJoCo works with specific versions of Flexiv Elements St
 
 Flexiv MuJoCo's releases share their version numbers with Flexiv Isaac Sim's: a release works with the same Elements Studio, Flexiv Sim Plugin and Flexiv RDK as the Flexiv Isaac Sim release of the same major and minor version.
 
-This `v1.x` branch is the release line for Elements Studio v3.11.x, which simulates the Rizon and AICO series, with Flexiv Sim Plugin 1.3, Flexiv RDK 1.9 and Flexiv Sim Assets v1.0.0. For Elements Studio v3E.x, which simulates the Enlight and MICO series, use the `v2.x` branch.
+This `v2.x` branch is the release line for Elements Studio v3E.x, which simulates the Enlight and MICO series. This release is for Elements Studio v3E.1, with Flexiv Sim Plugin 2.1, Flexiv RDK 2.1 and Flexiv Sim Assets v1.0.0. For Elements Studio v3.11.x, which simulates the Rizon and AICO series, use the `v1.x` branch. For an earlier release, check out its release tag, e.g. `git checkout v1.5.0`.
+
+Of the robots in this repo, Elements Studio v3E.1 simulates the Enlight L only. Its later packages also include the Enlight LL's and the MICO series' controllers, but can't create a simulation of them, so their configuration files here are untested with v3E.1.
 
 
 ## Pre-requisites
 
-Before using Flexiv MuJoCo, install Flexiv Elements Studio v3.11.x and create a simulated robot by following [Flexiv Elements Studio Setup](https://github.com/flexivrobotics/flexiv_sim_plugin/blob/v1.x/docs/elements_studio_setup.md).
+Before using Flexiv MuJoCo, install Flexiv Elements Studio v3E.1 and create a simulated robot by following [Flexiv Elements Studio Setup](https://github.com/flexivrobotics/flexiv_sim_plugin/blob/v2.1.0/docs/elements_studio_setup.md).
 
 Elements Studio runs on Ubuntu 22.04 only. On a newer Ubuntu, run it in a container instead of installing it, see [Run Elements Studio in a container](#run-elements-studio-in-a-container).
 
@@ -97,13 +99,9 @@ From this repo, run the setup:
 
 It needs Python 3.12 or 3.14, with its `venv` module (on Ubuntu, the `python3.12-venv` or `python3.14-venv` package). It uses `python3`; pass another with `--python`, e.g. `--python python3.12`. Run the commands in later sections from the root of this repo, with the environment's Python, `.venv/bin/python`.
 
-The setup installs the newest 1.3.x release of `flexivsimplugin` and the newest 1.9.x release of Flexiv RDK, the release lines this release supports, so re-running it picks up bug fixes. To install a specific plugin version instead, pass it with `--plugin-version`, e.g. `--plugin-version 1.3.0`.
+The setup installs the newest 2.1.x release of `flexivsimplugin`, the release line this release supports, so re-running it picks up plugin bug fixes. To install a specific version instead, pass it with `--plugin-version`, e.g. `--plugin-version 2.1.0`.
 
-Flexiv RDK only connects to the Elements Studio version it was released for. The setup installs the newest 1.9.x release, 1.9.4.1, which is for Elements Studio v3.11.3 and v3.11.4. For Elements Studio v3.11.2, install RDK 1.9.3 instead:
-
-    bash setup_ws.sh --rdk-version 1.9.3
-
-With the wrong release, RDK fails with "Version of this client is incompatible with robot", and the Bridge App keeps the robot's nominal kinematics.
+Flexiv RDK only connects to the Elements Studio version it was released for. The setup installs the newest 2.1.x release, 2.1.0, which is for Elements Studio v3E.1. To install a specific version instead, pass it with `--rdk-version`, and add `--rdk-test-pypi` for a release candidate on the PyPI test server. With the wrong release, RDK fails with "Version of this client is incompatible with robot", and the Bridge App keeps the robot's nominal kinematics.
 
 ## Verify setup
 
@@ -120,7 +118,7 @@ Without a display, run it with `--headless`: it moves the cube to three position
 1. Edit the configuration file `examples/single_arm_app_config.yaml` according to the instructions in it.
    Optionally, with the simulated robot started in Elements Studio, check that MuJoCo can reach it before starting the app:
 
-       .venv/bin/python tools/check_sim_plugin_connection.py "Rizon 4-123456"
+       .venv/bin/python tools/check_sim_plugin_connection.py "Enlight L-123456"
 
    It reports for each serial number whether the plugin finds the robot, and what to check if not.
 2. Start Flexiv-MuJoCo Bridge App using configurations in `single_arm_app_config.yaml`:
@@ -133,27 +131,27 @@ Without a display, run it with `--headless`: it moves the cube to three position
 
 ### Robot calibration
 
-Each robot's kinematics are calibrated per unit: its joints' origins differ slightly from the model's. The bundled MJCFs carry a model's nominal kinematics, so the app calibrates each robot in MuJoCo once it connects, in three steps:
+Each robot's kinematics are calibrated per unit, e.g. where an Enlight LL's two arms are mounted. The bundled MJCFs carry a model's nominal kinematics, so the app calibrates each robot in MuJoCo once it connects, in three steps:
 
 1. It connects to the robot in Elements Studio with the nominal kinematics of the MJCF. The robot's RDK server is only reachable while it is connected.
 2. It pulls the robot's calibrated kinematics through [Flexiv RDK](https://github.com/flexivrobotics/flexiv_rdk), which `setup_ws.sh` installs, while the physics loop keeps running. RDK needs Remote Mode (*Ethernet*) on in Elements Studio.
 3. It writes them into that robot's link poses in the model. The joint positions stay, so the simulation runs on without a reset.
 
-Nothing is written to disk, so the calibration is pulled again each time the app starts. The kinematics template RDK fills in is the robot's `kinematics/<robot>.yaml` in the Flexiv Sim Assets checkout its MJCF comes from, `assets/` by default, so no internet access is needed. If the calibration cannot be pulled, e.g. because Remote Mode is off, the app logs a warning and the robot keeps the nominal kinematics. Calibration is supported for every model Flexiv Sim Assets has a kinematics template for, which on Elements Studio v3.11.x is the 7-DoF Rizon series. Other models, and a robot driven by several controllers like the AICO2, log a warning and keep the nominal kinematics.
+Nothing is written to disk, so the calibration is pulled again each time the app starts. The kinematics template RDK fills in is the robot's `kinematics/<robot>.yaml` in the Flexiv Sim Assets checkout its MJCF comes from, `assets/` by default, so no internet access is needed. If the calibration cannot be pulled, e.g. because Remote Mode is off, the app logs a warning and the robot keeps the nominal kinematics. Calibration is supported for every model Flexiv Sim Assets has a kinematics template for: the Rizon series, the Enlight L, the Enlight LL and the MICO series; other models log a warning and keep the nominal kinematics.
 
 To use a calibrated MJCF outside this app, e.g. in your own MuJoCo scenes, export one with [tools/calibration/export_calibrated_mjcf.py](tools/calibration/README.md).
 
 ### Verify everything is working
 
-Drive the robot through RDK, with Remote Mode still on. [tools/rdk/joint_swing.py](tools/rdk/joint_swing.py) swings every joint of the robot around its home pose. Run it with the environment's Python, which `setup_ws.sh` installed RDK into, and check that the robot in MuJoCo swings with it:
+Drive the robot through RDK, with Remote Mode still on. [tools/rdk/joint_swing.py](tools/rdk/joint_swing.py) swings every joint of every arm of the robot around its home pose. Run it with the environment's Python, which `setup_ws.sh` installed RDK into, and check that the robot in MuJoCo swings with it:
 
-    .venv/bin/python tools/rdk/joint_swing.py "Rizon 4-123456" --amplitude 6 --cycles 3
+    .venv/bin/python tools/rdk/joint_swing.py "Enlight L-123456" --amplitude 6 --cycles 3
 
 In Remote Mode, Elements Studio's jogging and free-drive controls are disabled, so drive the robot through RDK, see [Control the simulated robot(s) programmatically](#control-the-simulated-robots-programmatically).
 
 [tools/rdk/contact_force_check.py](tools/rdk/contact_force_check.py) checks force control: it presses the flange onto the ground with a target force, and checks the force Elements Studio measures. Run it on a robot without a tool, standing on the ground of the empty environment:
 
-    .venv/bin/python tools/rdk/contact_force_check.py "Rizon 4-123456" --force 10
+    .venv/bin/python tools/rdk/contact_force_check.py "Enlight L-123456" --force 10
 
 ## After the first run
 
@@ -171,9 +169,21 @@ If you have made some changes and need to restart the MuJoCo app:
 
 Alternatively, you can leave the simulated robot running and just restart the MuJoCo app. The simulated robot in Elements Studio will sync with MuJoCo after the app is restarted. However, soft error might occur and you can just clear them from Elements Studio and continue to normal operations.
 
+## Dual-arm robots (MICO, Enlight LL)
+
+A dual-arm robot, such as Enlight LL, MICO Core, MICO Plus or MICO Ultra, is **one** robot: one serial number and one controller drive both arms and any waist joints (external robot axes). So it is a single robot block in the configuration file, not two, and it needs only one Elements Studio.
+
+1. Edit the configuration file `examples/mico_app_config.yaml`: set `serial_number` to the simulated robot you created in Elements Studio, and `mjcf` to the MJCF of the same model.
+   For an Enlight LL, use `enlight_ll_app_config.yaml` instead. Where its two arms are mounted is part of the robot's calibration, so the bundled `enlight_ll` MJCF has both arms at the origin, overlapping, until the app [calibrates the robot](#robot-calibration) once it connects.
+2. Start Flexiv-MuJoCo Bridge App using configurations in `mico_app_config.yaml` (or `enlight_ll_app_config.yaml`):
+
+       .venv/bin/python examples/flexiv_mujoco_bridge_app.py --config examples/mico_app_config.yaml
+
+The robot states and commands carry joint values without joint names, so the app sends and applies them in the order the controller uses, which is the order of the robot's joints in its MJCF; the order is printed at startup, and `initial_q` uses the same order. If the controller's robot model has a different number of joints than the MJCF, the app logs an error and ignores the commands. Each arm can carry its own gripper, mounted on `left_arm_flange` or `right_arm_flange` and driven by its own pair of digital outputs (`DOUT[0]` / `DOUT[1]` open / close the first gripper, `DOUT[2]` / `DOUT[3]` the second, by default).
+
 ## Multi-robot support
 
-This framework supports simulating and controlling multiple robots, each with its own Elements Studio.
+This framework supports simulating and controlling multiple robots, each with its own Elements Studio. (`multi_robot_app_config.yaml` sets up two single-arm robots; for one robot with two arms, see [Dual-arm robots](#dual-arm-robots-mico-enlight-ll).)
 
 1. Add multiple robots in the configuration file `examples/multi_robot_app_config.yaml`.
 2. Start Flexiv-MuJoCo Bridge App using the updated configurations in `multi_robot_app_config.yaml`:
@@ -186,35 +196,6 @@ This framework supports simulating and controlling multiple robots, each with it
 6. Start the first simulated robot on the first computer, then wait for connection with MuJoCo. You should see one of the robots in MuJoCo moves a little bit when the connection is established.
 7. Start the second simulated robot on the second computer, then wait for connection with MuJoCo. You should see the other robot in MuJoCo moves a little bit when the connection is established.
 8. Execute test projects from both Elements Studios and check that both robots are working in MuJoCo.
-
-## AICO2
-
-Elements Studio v3.11.x simulates an AICO2 the way a real AICO2 runs: as two robots on the AICO2's torso, one per arm, each with its own controller and its own Elements Studio. The main robot, on the left arm adapter, drives the torso. The auxiliary robot, on the right arm adapter, reads the torso from the main robot's controller. In MuJoCo, the AICO2 is one robot driven by both. [examples/aico2_app_config.yaml](examples/aico2_app_config.yaml) sets up an AICO2-4. For an AICO2-10, set its `mjcf` to `assets/mjcf/flexiv_aico2_10/flexiv_aico2_10.xml`.
-
-| AICO2    | Main robot | Auxiliary robot | External axis (e.g.) |
-| -------- | ---------- | --------------- | -------------------- |
-| AICO2-4  | Rizon 4    | Rizon 4R        | AICO2-4-D3           |
-| AICO2-10 | Rizon 10   | Rizon 10R       | AICO2-10-D2          |
-
-1. Set up two computers with Elements Studio as in [Multi-robot support](#multi-robot-support).
-2. In the first Elements Studio, create the main robot. In *Settings*, *External Axis*, enable the AICO2's external axis. Elements Studio makes this robot the main robot of the AICO2, and adds the torso to its model.
-3. In the second Elements Studio, create the auxiliary robot, and enable no external axis. Then edit `user_data_ui/simDir/<simulation>/user_data/settings/dualRobotCommCfg.xml` in its Elements Studio folder, with the simulation closed:
-   * `enable`: `1`
-   * `robot_role`: `2`, the auxiliary robot
-   * `ip_address`: `tcp://<main robot's computer's IP address>:17009`
-   * `external_axis_param_cfg_file`: the main robot's, e.g. `AICO2-4-D3.xml`
-
-   The auxiliary robot's controller then builds its model with the arm on the torso's right arm adapter.
-4. Set the two `serial_number`s in `examples/aico2_app_config.yaml`, then start Flexiv-MuJoCo Bridge App with it:
-
-       .venv/bin/python examples/flexiv_mujoco_bridge_app.py --config examples/aico2_app_config.yaml
-
-5. Start both simulations, with Remote Mode (*Ethernet*) on in both Elements Studios.
-6. Move both arms through RDK. [tools/rdk/home_zero_motion.py](tools/rdk/home_zero_motion.py) moves them together between their home and zero poses, the `home` and `zero` group states of their SRDF:
-
-       .venv/bin/python tools/rdk/home_zero_motion.py "Rizon 4-123456" "Rizon 4R-654321" --cycles 2
-
-Elements Studio v3.11.x commands the torso's joints by velocity, as the AICO2's servo drives run, which the configuration's `velocity_joints` says: the app drives them with a velocity loop. The app keeps the AICO2's nominal kinematics: it doesn't calibrate a robot driven by several controllers.
 
 ## Collect data from the simulated robot(s)
 
@@ -234,9 +215,9 @@ Besides using the drag-and-drop graphical interface in Elements Studio to create
 2. Start the Flexiv-MuJoCo Bridge App and Elements Studio, with Remote Mode on, as in [Run Flexiv-MuJoCo Bridge App](#run-flexiv-mujoco-bridge-app).
 3. Run RDK programs to control one or more simulated robots.
 
-   For example, [tools/rdk/joint_swing.py](tools/rdk/joint_swing.py) swings every joint of a robot around its home pose:
+   For example, [tools/rdk/joint_swing.py](tools/rdk/joint_swing.py) swings every joint of every arm of a robot around its home pose, so you can see both arms of a dual-arm robot move in MuJoCo:
 
-       .venv/bin/python tools/rdk/joint_swing.py "Rizon 4-123456" --amplitude 6 --cycles 3
+       .venv/bin/python tools/rdk/joint_swing.py "Enlight LL-123456" --amplitude 6 --cycles 3
 
 Note: the RDK program doesn't have to run on the same computer as the Elements Studio, it can be any computer that's under the same local network as the Elements Studio computer.
 

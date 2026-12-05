@@ -10,7 +10,7 @@
 # Run with the Python that has flexivsimplugin installed (setup_ws.sh installs it
 # into .venv/ of this repo), while the simulated robot is started in Elements
 # Studio and the bridge app is NOT running for the same robot:
-#   .venv/bin/python tools/check_sim_plugin_connection.py "Rizon 4-123456"
+#   .venv/bin/python tools/check_sim_plugin_connection.py "Enlight L-123456"
 
 import argparse
 import shutil
@@ -51,7 +51,7 @@ def main():
     p.add_argument(
         "serial_numbers",
         nargs="+",
-        help="Serial number of each robot, as Elements Studio shows it, e.g. 'Rizon 4-123456'",
+        help="Serial number of each robot, as Elements Studio shows it, e.g. 'Enlight L-123456'",
     )
     p.add_argument("--timeout", type=float, default=10.0, help="Seconds to wait per robot")
     args = p.parse_args()

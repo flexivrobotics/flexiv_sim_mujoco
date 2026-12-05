@@ -1,4 +1,5 @@
-# Multi-robot configuration: two Rizon 4 robots, each with its own Elements Studio, in the example
+# Multi-robot configuration: two Enlight L robots, each with its own Elements Studio, in the example
+# environment. (For one robot with two arms, such as an Enlight LL, see enlight_ll_app_config.yaml.)
 #
 # NOTE:
 # Add or remove [serial_number] blocks to control which robots are added to the scene.
@@ -8,8 +9,8 @@
 # tested with. To use another release, point `mjcf` at a checkout of it, e.g.
 # /path/to/flexiv_sim_assets/mjcf/flexiv_<robot>/flexiv_<robot>.xml; its kinematics/ calibrates the robot.
 robots:
-  - serial_number: "Rizon 4-000001" # Serial number of robot 1
-    mjcf: "assets/mjcf/flexiv_rizon_4/flexiv_rizon_4.xml" # Robot 1 MJCF
+  - serial_number: "Enlight L-000001" # Serial number of robot 1
+    mjcf: "assets/mjcf/flexiv_enlight_l/flexiv_enlight_l.xml" # Robot 1 MJCF
     position:                     # Position in world frame to put robot 1
       x: -0.69
       y: -0.45
@@ -20,8 +21,8 @@ robots:
       y: 0.0
       z: 0.0
 
-  - serial_number: "Rizon 4-000002" # Serial number of robot 2
-    mjcf: "assets/mjcf/flexiv_rizon_4/flexiv_rizon_4.xml" # Robot 2 MJCF
+  - serial_number: "Enlight L-000002" # Serial number of robot 2
+    mjcf: "assets/mjcf/flexiv_enlight_l/flexiv_enlight_l.xml" # Robot 2 MJCF
     position:                     # Position in world frame to put robot 2
       x: -0.69
       y: 0.32
