@@ -1,0 +1,7 @@
+.vscode
+.DS_Store
+.venv/
+__pycache__
+*.log
+# Calibrated per-robot MJCF copies, from tools/calibration/export_calibrated_mjcf.py
+calibrated/

@@ -1,0 +1,60 @@
+# Single-arm configuration: one Rizon 4 in an empty environment.
+#
+# NOTE:
+# Add or remove [serial_number] blocks to control which robots are added to the scene.
+# Set each robot's `serial_number` to match the simulated robot you created in Flexiv Elements Studio.
+# The `mjcf` and `env_mjcf` paths may be absolute, or relative to the root of this repo.
+# The robot MJCFs are flexiv_sim_assets, the assets/ submodule, at the release this repo is
+# tested with. To use another release, point `mjcf` at a checkout of it, e.g.
+# /path/to/flexiv_sim_assets/mjcf/flexiv_<robot>/flexiv_<robot>.xml; its kinematics/ calibrates the robot.
+robots:
+  - serial_number: "Rizon 4-123456" # Serial number of robot 1
+    mjcf: "assets/mjcf/flexiv_rizon_4/flexiv_rizon_4.xml" # Robot 1 MJCF
+    position:                     # Position in world frame to put robot 1
+      x: 0.0
+      y: 0.0
+      z: 0.0
+    orientation:                  # Orientation (quaternion) in world frame to put robot 1
+      w: 1.0
+      x: 0.0
+      y: 0.0
+      z: 0.0
+    # Optional end-effector tool. When present, the tool MJCF is attached at the arm's flange at
+    # load time, and gripper control is enabled.
+    #   mjcf:    path to the tool MJCF (absolute, or relative to the root of this repo), a gripper
+    #            of flexiv_sim_assets' mjcf/grippers/
+    #   profile: built-in gripper profile in flexiv_mujoco_bridge_app.py (GRIPPER_PROFILES).
+    #            Currently: grav.
+    # Uncomment to add a Grav gripper. Make sure the tool clears the floor at the home pose: a tool
+    # that reaches the ground makes Elements Studio fault on the contact force
+    # (Robot_Error_EstPayloadExceedMaxLimitMsg). Raise the robot, e.g. z: 0.3, or mount it on a
+    # table in your environment. Also configure the same tool in Elements Studio, so its controller
+    # models the mass.
+    # tool:
+    #   mjcf: "assets/mjcf/grippers/flexiv_grav/flexiv_grav.xml"
+    #   profile: "grav"
+
+  # More robots ...
+
+# Empty environment (a floor only), so a robot at the origin sits correctly on the floor.
+env_mjcf: "examples/assets/empty_env.xml"
+
+# One or more cameras to add to the scene. Each shows in the viewer's camera list, and renders
+# with mujoco.Renderer in your own code.
+# NOTE: Add or remove [name] blocks to control which cameras are added to the scene.
+#       Remove or comment out the whole [cameras] section if no camera is needed.
+# cameras:
+#   - name: "camera_1"        # Unique name of camera 1
+#     resolution: [1280, 720] # Resolution of camera 1 [pixels]
+#     fovy: 45.0              # Vertical field of view of camera 1 [deg]
+#     position:               # Position in world frame to put camera 1
+#       x: 1.5
+#       y: 0.0
+#       z: 1.0
+#     orientation:            # Orientation (quaternion) in world frame to put camera 1; the camera
+#       w: 0.6                # looks along its -z axis, with +y up
+#       x: 0.37
+#       y: 0.37
+#       z: 0.6
+#
+#   # More cameras ...
