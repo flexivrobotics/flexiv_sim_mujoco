@@ -119,14 +119,14 @@ In Remote Mode, Elements Studio's jogging and free-drive controls are disabled.
 
 ## Troubleshooting
 
-| **Symptom**                                              | **Cause and fix**                                                                                     |
-| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| The bridge app starts but never connects                 | Elements Studio is not on the *External* physics engine, or a VPN or firewall blocks multicast.       |
-| RDK: "Version of this client is incompatible with robot" | The RDK release is not for this Elements Studio. Re-run the setup with the right `--rdk-version`.     |
-| The robot keeps its nominal kinematics                   | Remote Mode was off when it connected, or its model has no calibration support.                       |
-| The app logs a joint count error and ignores commands    | The MJCF in the configuration file is not the model of the simulated robot.                           |
-| A MICO stops right after connecting                      | Its `initial_q` is missing or wrong.                                                                  |
-| Soft errors after restarting the bridge app              | The robot stayed connected. Clear them in Elements Studio, or toggle off *Connect* before restarting. |
+| **Symptom**                                              | **Cause and fix**                                                                                                                                                                                                                          |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| The bridge app starts but never connects                 | The serial number does not match, *Connect* is off in Elements Studio, Elements Studio is not on the *External* physics engine, or a VPN or firewall blocks multicast. `tools/check_sim_plugin_connection.py <serial>` says what to check. |
+| RDK: "Version of this client is incompatible with robot" | The RDK release is not for this Elements Studio. Re-run the setup with the right `--rdk-version`.                                                                                                                                          |
+| The robot keeps its nominal kinematics                   | Remote Mode was off when it connected, or its model has no calibration support.                                                                                                                                                            |
+| The app logs a joint count error and ignores commands    | The MJCF in the configuration file is not the model of the simulated robot.                                                                                                                                                                |
+| A MICO stops right after connecting                      | Its `initial_q` is missing or wrong.                                                                                                                                                                                                       |
+| Soft errors after restarting the bridge app              | The robot stayed connected. Clear them in Elements Studio, or toggle off *Connect* before restarting.                                                                                                                                      |
 
 ## Tests
 
