@@ -29,7 +29,7 @@ The shell scripts, the examples and the tools take `-h`. Add `--headless` wherev
 
 * Flexiv Isaac Sim (`flexivrobotics/isaac_sim_ws`) is this repo's counterpart, with the same bridge app, configuration files, tools and version numbers. A change to shared behaviour belongs in both; say so in the pull request if it is made in one only.
 * `assets/` is the Flexiv Sim Assets submodule, pinned to a release. **Never edit it.** A model fix goes to that repo; here, only move the pin.
-* `setup_ws.sh` pins the `flexivsimplugin` and `flexivrdk` release lines to this branch's Elements Studio. Change them only with the README's compatibility table.
+* `COMPATIBLE_SIM_PLUGIN_VER` and `COMPATIBLE_RDK_VER` in `examples/flexiv_mujoco_bridge_app.py` pin the `flexivsimplugin` and `flexivrdk` release lines to this branch's Elements Studio, and `setup_ws.sh` installs from them. Change them only with the README's compatibility table.
 * Keep the README and this file in step with any change to a command, flag or configuration key.
 * Run the unit tests after every change, as CI does, and add one for what they can check. The bridge app needs a person with Elements Studio: say which commands you ran.
 * Branches: `feature/<name>` or `fix/<name>`, from the line's `vX.x` branch. Never commit a real robot serial number.
