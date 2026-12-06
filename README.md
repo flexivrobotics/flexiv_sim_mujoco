@@ -33,8 +33,6 @@ Pick the release for your Elements Studio:
 | v3E.2               | Enlight L, Enlight LL, MICO Core, MICO Plus, MICO Ultra | the `v2.x` branch     |
 | v3E.1               | Enlight L                                               | `git checkout v2.1.0` |
 
-For an earlier release, check out its tag, e.g. `git checkout v1.4.0`.
-
 The COMPATIBILITY section of each [release's notes](https://github.com/flexivrobotics/flexiv_sim_mujoco/releases) lists the Elements Studio, Flexiv Sim Plugin, Flexiv RDK and Flexiv Sim Assets versions it works with; this branch uses Flexiv Sim Plugin 1.3, Flexiv RDK 1.9 and Flexiv Sim Assets v1.0.0. The [Flexiv SDK compatibility](https://flexivrobotics.github.io/flexiv_sdk_compatibility/) page lists them for every plugin and RDK release.
 
 ## Prerequisites
