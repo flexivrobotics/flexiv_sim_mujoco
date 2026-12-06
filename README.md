@@ -2,13 +2,21 @@
 
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://www.apache.org/licenses/LICENSE-2.0.html)
 
-Flexiv MuJoCo connects **MuJoCo** to **Flexiv Elements Studio** through [Flexiv Sim Plugin](https://github.com/flexivrobotics/flexiv_sim_plugin), so simulated Flexiv robots are driven by the same force-torque controller as real ones, and programmed with Flexiv RDK.
+Flexiv MuJoCo connects **MuJoCo** to **Flexiv Elements Studio** through [Flexiv Sim Plugin](https://github.com/flexivrobotics/flexiv_sim_plugin), so simulated Flexiv robots are driven by the same force-torque controller as real ones, and programmed with Flexiv RDK. It also shows how to use the Flexiv Sim Plugin API alongside the MuJoCo Python API.
 
 It is the MuJoCo counterpart of [Flexiv Isaac Sim](https://github.com/flexivrobotics/isaac_sim_ws), with the same bridge app, examples and tools, and the same version numbers: a release works with the same Elements Studio, Flexiv Sim Plugin and Flexiv RDK as the Flexiv Isaac Sim release of the same major and minor version. MuJoCo runs on the CPU, needs no NVIDIA GPU, and installs with `pip`.
 
 ```
-RDK program ──RDK API──▶ Elements Studio ──Sim Plugin API──▶ Flexiv MuJoCo ──MuJoCo API──▶ MuJoCo
-                         (controller, RDK server)            (bridge app)                  (physics)
+RDK program
+   │ RDK API
+   ▼
+Elements Studio      simulated controller, RDK server
+   │ Sim Plugin API
+   ▼
+Flexiv MuJoCo        this repo: the bridge app
+   │ MuJoCo API
+   ▼
+MuJoCo               physics
 ```
 
 ## Compatibility
@@ -23,7 +31,7 @@ Pick the release for your Elements Studio:
 | ------------------- | ------------------------------------------------------- | --------------------- |
 | v3.11.x             | Rizon and AICO series                                   | this `v1.x` branch    |
 | v3E.2               | Enlight L, Enlight LL, MICO Core, MICO Plus, MICO Ultra | the `v2.x` branch     |
-| v3E.1               | Enlight and MICO series                                 | `git checkout v2.1.0` |
+| v3E.1               | Enlight L                                               | `git checkout v2.1.0` |
 
 For an earlier release, check out its tag, e.g. `git checkout v1.4.0`.
 
@@ -54,7 +62,7 @@ It needs Python 3.12 or 3.14 with its `venv` module (on Ubuntu, `python3.12-venv
 
 The commands below run from the root of this repo, with the environment's Python, `.venv/bin/python`.
 
-The setup installs the newest 1.3.x `flexivsimplugin` and 1.9.x `flexivrdk`. RDK 1.9.4.1 is for Elements Studio v3.11.3 and v3.11.4; for v3.11.2, run the setup with `--rdk-version 1.9.3`. Pin a plugin version with `--plugin-version`, and add `--rdk-test-pypi` for an RDK release candidate; run `bash setup_ws.sh -h` for all options.
+The setup installs the newest 1.3.x `flexivsimplugin` and 1.9.x `flexivrdk`, so re-running it picks up their bug fixes. RDK 1.9.4.1 is for Elements Studio v3.11.3 and v3.11.4; for v3.11.2, run the setup with `--rdk-version 1.9.3`. Pin a plugin version with `--plugin-version`, and add `--rdk-test-pypi` for an RDK release candidate; run `bash setup_ws.sh -h` for all options.
 
 ## Quick start
 
@@ -63,12 +71,12 @@ The setup installs the newest 1.3.x `flexivsimplugin` and 1.9.x `flexivrdk`. RDK
        .venv/bin/python examples/follow_target.py
 
    Double-click the blue `TargetCube` in the viewer, then drag it with *Ctrl* and the right mouse button: the flange follows it, pointing down, wherever it can reach. Without a display, add `--headless`: it moves the cube to three positions and reports how far the flange settles from each.
-2. **Configure the robot.** Set the serial number of your simulated robot in `examples/single_arm_app_config.yaml`. Optionally check that MuJoCo reaches it: `.venv/bin/python tools/check_sim_plugin_connection.py "Rizon 4-123456"`.
+2. **Configure the robot.** Set the serial number of your simulated robot in `examples/single_arm_app_config.yaml`. Optionally, before starting the bridge app, toggle on *Connect* in Elements Studio and check that MuJoCo reaches the robot: `.venv/bin/python tools/check_sim_plugin_connection.py "Rizon 4-123456"`.
 3. **Start the bridge app.** It opens the MuJoCo viewer and runs the physics at 2 kHz in real time; add `--headless` to run without it, and `--duration <seconds>` to stop after a while:
 
        .venv/bin/python examples/flexiv_mujoco_bridge_app.py --config examples/single_arm_app_config.yaml
 
-4. **Connect Elements Studio.** In *Settings* → *Remote Mode*, enable Remote Mode with *Ethernet*, which [calibration](#robot-calibration) needs, then toggle on *Connect*. The robot appears at its home pose with no error, and the app logs `Calibrated robot [...]`.
+4. **Connect Elements Studio.** In *Settings* → *Remote Mode*, enable Remote Mode with *Ethernet*, which [calibration](#robot-calibration) needs, then toggle on *Connect*, or off and on again if it is still on from the check. The robot appears at its home pose with no error, and the app logs `Calibrated robot [...]`.
 5. **Move the robot.** Swing every joint through RDK, and watch the robot in MuJoCo follow:
 
        .venv/bin/python tools/rdk/joint_swing.py "Rizon 4-123456" --amplitude 6 --cycles 3
@@ -77,11 +85,11 @@ The setup installs the newest 1.3.x `flexivsimplugin` and 1.9.x `flexivrdk`. RDK
 
        .venv/bin/python tools/rdk/contact_force_check.py "Rizon 4-123456" --force 10
 
-To restart, start the bridge app before the robot. To restart only the bridge app, close it, toggle off *Connect* in Elements Studio (under *CHANGE CONNECTION*), start the app, and toggle *Connect* back on.
+To restart, start the bridge app before the robot. To restart only the bridge app, close it, toggle off *Connect* in Elements Studio (under *CHANGE CONNECTION*), start the app, and toggle *Connect* back on. You can also restart the app with the robot left connected: the robot syncs with it, but may raise soft errors to clear in Elements Studio.
 
 ## Robot calibration
 
-Each robot unit has its own calibrated kinematics, with joint origins slightly off the model's, while the MJCFs carry the model's nominal ones. Once a robot connects, the app pulls its calibration through [Flexiv RDK](https://github.com/flexivrobotics/flexiv_rdk), and writes it into the robot's link poses, without a reset. Nothing is written to disk, and no internet access is needed.
+Each robot unit has its own calibrated kinematics, with joint origins slightly off the model's, while the MJCFs carry the model's nominal ones. A robot connects with the nominal kinematics first, as its RDK server is only reachable once connected. Then the app pulls its calibration through [Flexiv RDK](https://github.com/flexivrobotics/flexiv_rdk), and writes it into the robot's link poses, without a reset. RDK fills in the robot's kinematics template, `kinematics/<robot>.yaml` in the Flexiv Sim Assets checkout its MJCF comes from (`assets/` by default), so no internet access is needed. Nothing is written to disk: the app pulls the calibration on every start.
 
 Calibration needs Remote Mode on, and supports every model Flexiv Sim Assets has a kinematics template for, which on Elements Studio v3.11.x is the 7-DoF Rizon series. Otherwise the app logs a warning and keeps the nominal kinematics. To use a calibrated MJCF in your own scenes, export one with [tools/calibration/export_calibrated_mjcf.py](tools/calibration/README.md).
 
@@ -91,7 +99,7 @@ Each robot needs its own Elements Studio, so its own computer. `examples/multi_r
 
 1. Connect a second computer to this one by a **wired** link, either directly with IPv4 set to "Shared to other computers", or through one router. Check that each pings the other.
 2. Install Elements Studio on the second computer and create a simulated robot there.
-3. Start the bridge app with `multi_robot_app_config.yaml`, then start each robot. Each one moves slightly in MuJoCo when it connects.
+3. Set each robot's `serial_number` in `multi_robot_app_config.yaml`, start the bridge app with it, then start each robot. Each one moves slightly in MuJoCo when it connects.
 
 ## AICO2
 
@@ -117,22 +125,23 @@ The app keeps the AICO2's nominal kinematics: it doesn't calibrate a robot drive
 
 ## Control and record the robots
 
-Besides projects in Elements Studio, drive the simulated robots from any computer on the same network:
+Besides running projects in Elements Studio, you can reach the simulated robots from any computer on the same network:
 
-* with [Flexiv RDK](https://github.com/flexivrobotics/flexiv_rdk), in real time or not, with Remote Mode on. The setup installs it into `.venv/`; [tools/rdk/](tools/rdk/) has examples.
-* and record them with [Flexiv DDK](https://github.com/flexivrobotics/flexiv_ddk), at up to 1 kHz.
+* Drive them with [Flexiv RDK](https://github.com/flexivrobotics/flexiv_rdk), in real time or not, with Remote Mode on. The setup installs it into `.venv/`; [tools/rdk/](tools/rdk/) has examples.
+* Record them with [Flexiv DDK](https://github.com/flexivrobotics/flexiv_ddk), at up to 1 kHz.
 
 In Remote Mode, Elements Studio's jogging and free-drive controls are disabled.
 
 ## Troubleshooting
 
-| **Symptom**                                                    | **Cause and fix**                                                                                                     |
-| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| The bridge app starts but never connects                       | Elements Studio is not on the *External* physics engine, or a VPN or firewall blocks multicast.                       |
-| RDK: "Version of this client is incompatible with robot"       | The RDK release is not for this Elements Studio. Re-run the setup with the right `--rdk-version`.                      |
-| The robot keeps its nominal kinematics                         | Remote Mode was off when it connected, or its model has no calibration support.                                       |
-| The app logs a joint count error and ignores commands          | The MJCF in the configuration file is not the model of the simulated robot.                                            |
-| Soft errors after restarting only the bridge app               | Clear them in Elements Studio.                                                                                        |
+| **Symptom**                                              | **Cause and fix**                                                                                     |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| The bridge app starts but never connects                 | Elements Studio is not on the *External* physics engine, or a VPN or firewall blocks multicast.       |
+| RDK: "Version of this client is incompatible with robot" | The RDK release is not for this Elements Studio. Re-run the setup with the right `--rdk-version`.     |
+| The robot keeps its nominal kinematics                   | Remote Mode was off when it connected, or its model has no calibration support.                       |
+| The app logs a joint count error and ignores commands    | The MJCF in the configuration file is not the model of the simulated robot.                           |
+| An AICO2 arm does not move                               | Start both robots, and give the auxiliary one the `dualRobotCommCfg.xml` settings of [AICO2](#aico2). |
+| Soft errors after restarting the bridge app              | The robot stayed connected. Clear them in Elements Studio, or toggle off *Connect* before restarting. |
 
 ## Tests
 
@@ -144,12 +153,12 @@ They load every robot MJCF and the scene of each configuration file, and check t
 
 ## Repository layout
 
-| **Folder**       | **Contents**                                                                                                           |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| **Folder**       | **Contents**                                                                                                                                    |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | `assets/`        | [Flexiv Sim Assets](https://github.com/flexivrobotics/flexiv_sim_assets), a submodule: robot and gripper MJCFs in `mjcf/`, kinematics templates |
-| `examples/`      | The Flexiv-MuJoCo Bridge App, its configuration files, the follow-target example and its environments                  |
-| `flexiv_mujoco/` | The Python package the examples import: scene, robot, calibration and inverse kinematics                               |
-| `tools/`         | Connection check, RDK examples, calibrated MJCF export                                                                 |
-| `tests/`         | Unit tests, which need no Elements Studio                                                                              |
+| `examples/`      | The Flexiv-MuJoCo Bridge App, its configuration files, the follow-target example and its environments                                           |
+| `flexiv_mujoco/` | The Python package the examples import: scene, robot, calibration and inverse kinematics                                                        |
+| `tools/`         | Connection check, RDK examples, calibrated MJCF export                                                                                          |
+| `tests/`         | Unit tests, which need no Elements Studio                                                                                                       |
 
 The submodule is pinned to the Flexiv Sim Assets release this repo is tested with. To try another, point a robot's `mjcf` in the configuration file at a checkout of it.
