@@ -79,7 +79,7 @@ The setup installs the newest 2.2.x `flexivsimplugin` and `flexivrdk`, for Eleme
 
        .venv/bin/python tools/rdk/joint_swing.py "Enlight L-123456" --amplitude 6 --cycles 3
 
-   [tools/rdk/contact_force_check.py](tools/rdk/contact_force_check.py) presses the flange onto the ground, or a block with `--surface-z`, and checks the contact force Elements Studio measures.
+   [tools/rdk/contact_force_check.py](tools/rdk/contact_force_check.py) presses the flange of a robot without a tool onto the ground, or onto a surface at the height `--surface-z` gives, and checks the contact force Elements Studio measures.
 
 To restart, start the bridge app before the robot. To restart only the bridge app, close it, toggle off *Connect* in Elements Studio (under *CHANGE CONNECTION*), start the app, and toggle *Connect* back on. You can also restart the app with the robot left connected: the robot syncs with it, but may raise soft errors to clear in Elements Studio.
 
