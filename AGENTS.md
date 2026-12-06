@@ -14,6 +14,7 @@ Then follow the README's quick start, and check each step before the next: `tool
 ## Commands
 
     bash setup_ws.sh                                           # creates .venv/
+    bash launch_elements_studio.sh <package_dir>              # Elements Studio in a container, on Ubuntu newer than 22.04
     .venv/bin/python -m unittest discover -s tests -t .        # needs no Elements Studio
     .venv/bin/python examples/follow_target.py --headless      # needs no Elements Studio
     .venv/bin/python tools/check_sim_plugin_connection.py "<serial>"
