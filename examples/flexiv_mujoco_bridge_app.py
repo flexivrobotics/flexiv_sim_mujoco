@@ -11,15 +11,17 @@
 # App version
 APP_VERSION = "1.5.0"
 
-# Compatible flexivsimplugin release line: any patch release in it works, e.g.
-# 1.3.0 or 1.3.1, so plugin fixes need no new release of this app
-COMPATIBLE_SIM_PLUGIN_VER = "1.3"
+# Oldest compatible flexivsimplugin release. Any later patch release in its line
+# works too, e.g. 1.3.2, so plugin fixes need no new release of this app. 1.3.1
+# keeps each robot in step with Elements Studio after this app restarts.
+COMPATIBLE_SIM_PLUGIN_VER = "1.3.1"
 
 # Compatible flexivrdk release line, for pulling each robot's calibration
 COMPATIBLE_RDK_VER = "1.9"
 
 import logging
 import os
+import re
 import sys
 import time
 from argparse import ArgumentParser
@@ -648,6 +650,21 @@ def resolve_paths(config: Dict) -> Dict:
     return config
 
 
+def release_numbers(version: str) -> List[int]:
+    """The numbers a version starts with, e.g. [2, 2, 1, 1] for 2.2.1.1, or [2, 3, 0] for 2.3.0rc1."""
+    return [int(n) for n in re.match(r"\d+(?:\.\d+)*", version).group().split(".")]
+
+
+def is_compatible_plugin(version: str) -> bool:
+    """Whether a flexivsimplugin version is COMPATIBLE_SIM_PLUGIN_VER or a later release in its line.
+
+    Params:
+        version: The version, e.g. 2.2.1, or 2.2.1.1 for a candidate on the PyPI test server.
+    """
+    found, oldest = release_numbers(version), release_numbers(COMPATIBLE_SIM_PLUGIN_VER)
+    return found[:2] == oldest[:2] and found >= oldest
+
+
 def main() -> int:
     argparser = ArgumentParser(description="Simulate Flexiv robots in MuJoCo, driven by Flexiv Elements Studio.")
     argparser.add_argument("--config", required=True, help="Path to YAML config file")
@@ -658,14 +675,15 @@ def main() -> int:
     # Send this app's log messages to the console
     logging.basicConfig(level=logging.INFO, format="[%(name)s] [%(levelname)s] %(message)s")
 
-    # Check version. A plugin outside the COMPATIBLE_SIM_PLUGIN_VER line is warned
-    # about rather than fatal so the app can run against in-development plugin
-    # builds.
-    if flexivsimplugin.__version__.split(".")[:2] != COMPATIBLE_SIM_PLUGIN_VER.split("."):
+    # Check version. A plugin outside COMPATIBLE_SIM_PLUGIN_VER is warned about
+    # rather than fatal so the app can run against in-development plugin builds.
+    if not is_compatible_plugin(flexivsimplugin.__version__):
+        line = ".".join(COMPATIBLE_SIM_PLUGIN_VER.split(".")[:2])
         print(
-            f"WARNING: this app targets flexivsimplugin {COMPATIBLE_SIM_PLUGIN_VER}.x, "
-            f"but found {flexivsimplugin.__version__}. Continuing anyway; behavior may "
-            f"differ if the plugin API has changed.",
+            f"WARNING: this app needs flexivsimplugin {COMPATIBLE_SIM_PLUGIN_VER} or a later "
+            f"{line}.x release, but found {flexivsimplugin.__version__}. Continuing anyway; an "
+            f"older release can leave a robot a step behind Elements Studio after this app "
+            f"restarts, and another line may not match Elements Studio's messages.",
             file=sys.stderr,
         )
 

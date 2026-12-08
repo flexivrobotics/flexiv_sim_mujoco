@@ -28,6 +28,30 @@ class FollowTargetTest(unittest.TestCase):
 
 
 @unittest.skipUnless(importlib.util.find_spec("flexivsimplugin"), "needs flexivsimplugin")
+class PluginVersionTest(unittest.TestCase):
+    """The bridge app takes COMPATIBLE_SIM_PLUGIN_VER or a later patch release in its line."""
+
+    def test_versions(self):
+        sys.path.insert(0, EXAMPLES)
+        import flexiv_mujoco_bridge_app as app
+
+        major, minor, patch = app.release_numbers(app.COMPATIBLE_SIM_PLUGIN_VER)
+        line = f"{major}.{minor}"
+        for version, compatible in [
+            (app.COMPATIBLE_SIM_PLUGIN_VER, True),
+            (f"{app.COMPATIBLE_SIM_PLUGIN_VER}.1", True),  # a candidate on the PyPI test server
+            (f"{line}.{patch + 1}", True),
+            (f"{line}.{patch + 10}", True),
+            (f"{line}.{patch - 1}", False),
+            (f"{line}.{patch - 1}.9", False),
+            (f"{major}.{minor + 1}.0", False),
+            (f"{major + 1}.{minor}.{patch}", False),
+        ]:
+            with self.subTest(version=version):
+                self.assertEqual(app.is_compatible_plugin(version), compatible)
+
+
+@unittest.skipUnless(importlib.util.find_spec("flexivsimplugin"), "needs flexivsimplugin")
 class BridgeConfigTest(unittest.TestCase):
     """Each shipped config builds its scene, which holds still while no controller connects."""
 

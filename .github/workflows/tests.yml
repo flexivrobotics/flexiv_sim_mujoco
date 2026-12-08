@@ -29,7 +29,9 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
-          python -m pip install "flexivsimplugin==$(sed -n 's/^COMPATIBLE_SIM_PLUGIN_VER *= *"\(.*\)"/\1/p' examples/flexiv_mujoco_bridge_app.py).*"
+          # As setup_ws.sh: COMPATIBLE_SIM_PLUGIN_VER, e.g. 1.3.1, or a later 1.3.x
+          oldest=$(sed -n 's/^COMPATIBLE_SIM_PLUGIN_VER *= *"\(.*\)"/\1/p' examples/flexiv_mujoco_bridge_app.py)
+          python -m pip install "flexivsimplugin>=$oldest,==${oldest%.*}.*"
 
       - name: Test
         run: python -m unittest discover -s tests -t . -v
