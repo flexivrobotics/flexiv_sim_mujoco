@@ -60,7 +60,7 @@ It needs Python 3.12 or 3.14 with its `venv` module (on Ubuntu, `python3.12-venv
 
 The commands below run from the root of this repo, with the environment's Python, `.venv/bin/python`.
 
-The setup installs the newest 2.2.x `flexivsimplugin` and `flexivrdk`, for Elements Studio v3E.2, so re-running it picks up their bug fixes. Pin a version with `--plugin-version` or `--rdk-version`, and add `--rdk-test-pypi` for an RDK release candidate; run `bash setup_ws.sh -h` for all options.
+The setup installs the newest 2.2.x `flexivsimplugin`, 2.2.1 or later, and `flexivrdk`, for Elements Studio v3E.2, so re-running it picks up their bug fixes. Pin a version with `--plugin-version` or `--rdk-version`, and add `--rdk-test-pypi` for an RDK release candidate; run `bash setup_ws.sh -h` for all options.
 
 ## Quick start
 
