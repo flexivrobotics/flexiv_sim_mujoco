@@ -130,6 +130,15 @@ Besides running projects in Elements Studio, you can reach the simulated robots 
 
 In Remote Mode, Elements Studio's jogging and free-drive controls are disabled.
 
+## Joint motors with Elements Studio
+
+Elements Studio simulates the motor of each Flexiv joint itself, and sends the torque of the spring and damper between that motor and the link. So for the joints it drives by torque, the app changes two things, and prints these joints at startup:
+
+- **Armature.** Each joint of a Flexiv Sim Assets model has an armature, the inertia of its motor reflected through the gear, which is the right physics when your own code drives the robot. Elements Studio simulates that inertia, so the app sets the armature of these joints to 0, and the motor's inertia is counted once.
+- **Damper.** Elements Studio computes each torque from the joint's state at the start of the physics step. The app applies the damper part of it implicitly, at the end of the step, which ensures stability on the light wrist links. At rest and in steady motion the robot gets exactly the torque Elements Studio sends.
+
+A joint Elements Studio drives by velocity, like an AICO2's torso (`velocity_joints`), is left as it is: Elements Studio simulates no motor for it. To leave any other joint as it is, list it in the robot's `keep_armature_joints`, e.g. `keep_armature_joints: ["joint7"]`.
+
 ## Troubleshooting
 
 | **Symptom**                                              | **Cause and fix**                                                                                                                                                                                                                          |
