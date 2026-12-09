@@ -9,7 +9,7 @@
 #   python examples/flexiv_mujoco_bridge_app.py --config examples/single_arm_app_config.yaml
 
 # App version
-APP_VERSION = "1.5.0"
+APP_VERSION = "1.5.1"
 
 # Oldest compatible flexivsimplugin release. Any later patch release in its line
 # works too, e.g. 1.4.1, so plugin fixes need no new release of this app. 1.4.0
