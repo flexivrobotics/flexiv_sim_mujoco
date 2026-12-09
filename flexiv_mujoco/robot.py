@@ -81,10 +81,21 @@ class FlexivRobot:
             `<prefix>link7_ft_sensor_force` / `_torque`, for a model that reports them (the "s"
             variants, e.g. Rizon 4s); None for one that does not.
         grippers (Optional[List[Gripper]]): The robot's grippers.
+        controller_motor_joints (Optional[Sequence[str]]): Full names of the joints whose motor and
+            spring the controller simulates itself, as Elements Studio does for Flexiv joints: it
+            integrates the motor, the motor's reflected inertia included, and commands the torque
+            of the spring and damper between motor and link. Their armature, which the model
+            carries for simulations without such a controller, drops to 0, so the motor's inertia
+            is counted once. A joint with a spring joint, `<joint>_spring`, is left as it is: the
+            model holds its motor and spring.
+        motor_link_damping (float): In EFFORT mode, the damper of those joints' commanded torque
+            [Nm*s/rad or N*s/m], applied implicitly; 0 for none. See before_step().
     """
 
     _FT_FORCE = "link7_ft_sensor_force"
     _FT_TORQUE = "link7_ft_sensor_torque"
+    # The suffix of the spring joint of a joint whose motor and spring the model holds
+    _SPRING_SUFFIX = "_spring"
 
     def __init__(
         self,
@@ -94,6 +105,8 @@ class FlexivRobot:
         joint_names: List[str],
         ft_sensor_prefix: Optional[str] = None,
         grippers: Optional[List[Gripper]] = None,
+        controller_motor_joints: Optional[Sequence[str]] = None,
+        motor_link_damping: float = 0.0,
     ) -> None:
         self._model = model
         self._data = data
@@ -124,6 +137,21 @@ class FlexivRobot:
         self._modes = [ControlMode.POSITION] * len(self._joint_names)
         # The DoFs of the joints in POSITION mode, which before_step() compensates
         self._position_dofs = self._dof_adr.copy()
+
+        # The joints whose motor the controller simulates carry no armature, and in EFFORT mode get
+        # motor_link_damping (before_step())
+        self._controller_motor = np.zeros(len(self._joint_names), dtype=bool)
+        if controller_motor_joints:
+            self._controller_motor[self._indices(controller_motor_joints)] = True
+        for i, joint in enumerate(self._joint_names):
+            if self._controller_motor[i] and mujoco.mj_name2id(
+                    model, mujoco.mjtObj.mjOBJ_JOINT, joint + self._SPRING_SUFFIX) >= 0:
+                self._controller_motor[i] = False
+        model.dof_armature[self._dof_adr[self._controller_motor]] = 0.0
+        self._motor_link_damping = float(motor_link_damping)
+        self._model_damping = model.dof_damping[self._dof_adr].copy()
+        # The DoFs that before_step() applies motor_link_damping to
+        self._damped_dofs = self._dof_adr[:0]
 
         self._ft_sensors = None
         if ft_sensor_prefix is not None:
@@ -163,6 +191,11 @@ class FlexivRobot:
     def control_mode_of(self, joint: str) -> ControlMode:
         """The control mode of one joint, by its full name."""
         return self._modes[self._joint_names.index(joint)]
+
+    @property
+    def controller_motor_joints(self) -> List[str]:
+        """Full names of the joints whose motor the controller simulates, see the class docstring."""
+        return [n for n, c in zip(self._joint_names, self._controller_motor) if c]
 
     @property
     def q(self) -> List[float]:
@@ -273,6 +306,12 @@ class FlexivRobot:
         for i in index:
             self._modes[i] = mode
         self._position_dofs = self._dof_adr[[m == ControlMode.POSITION for m in self._modes]]
+        # The damper of the controller's torque, on its motor joints in EFFORT mode (before_step())
+        damped = np.array([m == ControlMode.EFFORT for m in self._modes]) & self._controller_motor
+        if self._motor_link_damping <= 0.0:
+            damped[:] = False
+        self._model.dof_damping[self._dof_adr] = self._model_damping + self._motor_link_damping * damped
+        self._damped_dofs = self._dof_adr[damped]
         self._logger.info(
             f"Control mode of joints {[self.short_joint_names[i] for i in index]} switched to [{mode.value}]"
         )
@@ -302,7 +341,18 @@ class FlexivRobot:
         mujoco.mj_forward(self._model, self._data)
 
     def before_step(self) -> None:
-        """Call before each physics step. Compensate the gravity and other bias forces of the
-        joints in POSITION mode, so the servos hold the pose without sagging, as a robot's
-        controller does. Commanded torques and velocities already compensate them."""
+        """Call before each physics step, after the commands. Compensate the gravity and other bias
+        forces of the joints in POSITION mode, so the servos hold the pose without sagging, as a
+        robot's controller does. Commanded torques and velocities already compensate them.
+
+        On the controller's motor joints in EFFORT mode, apply the damper of the commanded torque
+        implicitly: the joint's damping is motor_link_damping, and this adds motor_link_damping
+        times the velocity the step starts from. The joint then gets the commanded torque at the
+        start of the step, and the damper on the velocity's change over the step, which the
+        integrator takes at the step's end. Elements Studio computes each joint's torque from the
+        state at the start of the step, its damper included; on a light link, like the flange
+        behind joint 7, applying that damper explicitly would make the link ring, and this
+        ensures stability.
+        """
         self._data.qfrc_applied[self._position_dofs] = self._data.qfrc_bias[self._position_dofs]
+        self._data.qfrc_applied[self._damped_dofs] = self._motor_link_damping * self._data.qvel[self._damped_dofs]

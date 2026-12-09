@@ -15,9 +15,10 @@ Usage: $(basename "$0") [OPTIONS]
 
 Options:
   -v, --plugin-version VER  Install exactly this flexivsimplugin version. By
-                            default, the newest patch release in the
-                            COMPATIBLE_SIM_PLUGIN_VER line the bridge app pins,
-                            e.g. 2.2.x, is installed.
+                            default, the newest patch release in the line of
+                            the COMPATIBLE_SIM_PLUGIN_VER the bridge app pins,
+                            e.g. 2.2.x for 2.2.1, and no older than it, is
+                            installed.
   -r, --rdk-version VER     Install exactly this flexivrdk version. By default,
                             the newest release in the COMPATIBLE_RDK_VER line
                             the bridge app pins, e.g. 2.2.x, is installed. Each
@@ -51,7 +52,7 @@ needs_value() {
 }
 while [ "$#" -gt 0 ]; do
     case "$1" in
-        -v|--plugin-version) needs_value "$1" "$#" 2.2.0; PLUGIN_VER="$2"; shift 2 ;;
+        -v|--plugin-version) needs_value "$1" "$#" 2.2.1; PLUGIN_VER="$2"; shift 2 ;;
         -r|--rdk-version)    needs_value "$1" "$#" 2.2.0; RDK_VER="$2"; shift 2 ;;
         -p|--python)         needs_value "$1" "$#" python3.12; PYTHON="$2"; shift 2 ;;
         --rdk-test-pypi)     RDK_TEST_PYPI=true; shift ;;
@@ -109,7 +110,9 @@ release_line() {
 if [ -n "$PLUGIN_VER" ]; then
     PLUGIN_SPEC="flexivsimplugin==$PLUGIN_VER"
 else
-    PLUGIN_SPEC="flexivsimplugin==$(release_line COMPATIBLE_SIM_PLUGIN_VER).*"
+    # The oldest compatible release, e.g. 2.2.1, or a later one in its line, 2.2.x
+    PLUGIN_OLDEST=$(release_line COMPATIBLE_SIM_PLUGIN_VER)
+    PLUGIN_SPEC="flexivsimplugin>=$PLUGIN_OLDEST,==${PLUGIN_OLDEST%.*}.*"
 fi
 if [ -n "$RDK_VER" ]; then
     RDK_SPEC="flexivrdk==$RDK_VER"

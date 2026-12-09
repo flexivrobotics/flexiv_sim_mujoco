@@ -28,6 +28,30 @@ class FollowTargetTest(unittest.TestCase):
 
 
 @unittest.skipUnless(importlib.util.find_spec("flexivsimplugin"), "needs flexivsimplugin")
+class PluginVersionTest(unittest.TestCase):
+    """The bridge app takes COMPATIBLE_SIM_PLUGIN_VER or a later patch release in its line."""
+
+    def test_versions(self):
+        sys.path.insert(0, EXAMPLES)
+        import flexiv_mujoco_bridge_app as app
+
+        major, minor, patch = app.release_numbers(app.COMPATIBLE_SIM_PLUGIN_VER)
+        line = f"{major}.{minor}"
+        for version, compatible in [
+            (app.COMPATIBLE_SIM_PLUGIN_VER, True),
+            (f"{app.COMPATIBLE_SIM_PLUGIN_VER}.1", True),  # a candidate on the PyPI test server
+            (f"{line}.{patch + 1}", True),
+            (f"{line}.{patch + 10}", True),
+            (f"{line}.{patch - 1}", False),
+            (f"{line}.{patch - 1}.9", False),
+            (f"{major}.{minor + 1}.0", False),
+            (f"{major + 1}.{minor}.{patch}", False),
+        ]:
+            with self.subTest(version=version):
+                self.assertEqual(app.is_compatible_plugin(version), compatible)
+
+
+@unittest.skipUnless(importlib.util.find_spec("flexivsimplugin"), "needs flexivsimplugin")
 class BridgeConfigTest(unittest.TestCase):
     """Each shipped config builds its scene, which holds still while no controller connects."""
 
@@ -49,6 +73,34 @@ class BridgeConfigTest(unittest.TestCase):
                     runner.step()
                 for robot, q in zip(robots, start):
                     self.assertLess(max(abs(a - b) for a, b in zip(robot.q, q)), 1e-3)
+
+    def test_controller_motor_joints(self):
+        """Every joint the controller drives by torque has no armature, but those of
+        `keep_armature_joints`, which must be joints of the robot."""
+        sys.path.insert(0, EXAMPLES)
+        import flexiv_mujoco_bridge_app as app
+
+        with open(os.path.join(EXAMPLES, "single_arm_app_config.yaml")) as f:
+            config = app.resolve_paths(yaml.safe_load(f))
+        runner = app.BridgeRunner(config)
+        robot = runner._robots[0]
+        self.assertEqual(robot.instance.controller_motor_joints, robot.controllers[0].torque_drives)
+        self.assertEqual(len(robot.instance.controller_motor_joints), 7)
+        model = runner.model
+        dofs = [model.joint(n).dofadr[0] for n in robot.instance.controller_motor_joints]
+        self.assertEqual(model.dof_armature[dofs].tolist(), [0.0] * 7)
+
+        config["robots"][0]["keep_armature_joints"] = ["joint7"]
+        runner = app.BridgeRunner(config)
+        robot = runner._robots[0]
+        self.assertEqual(robot.instance.short_joint_names[:6],
+                         [n.split("/", 1)[-1] for n in robot.instance.controller_motor_joints])
+        joint7 = runner.model.joint(robot.instance.joint_names[6]).dofadr[0]
+        self.assertGreater(runner.model.dof_armature[joint7], 0.0)
+
+        config["robots"][0]["keep_armature_joints"] = ["joint8"]
+        with self.assertRaises(ValueError):
+            app.BridgeRunner(config)
 
 
 if __name__ == "__main__":
