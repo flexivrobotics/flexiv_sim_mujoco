@@ -33,7 +33,7 @@ Pick the release for your Elements Studio:
 | v3E.2               | Enlight L, Enlight LL, MICO Core, MICO Plus, MICO Ultra | the `v2.x` branch     |
 | v3E.1               | Enlight L                                               | `git checkout v2.1.0` |
 
-The COMPATIBILITY section of each [release's notes](https://github.com/flexivrobotics/flexiv_sim_mujoco/releases) lists the Elements Studio, Flexiv Sim Plugin, Flexiv RDK and Flexiv Sim Assets versions it works with; this branch uses Flexiv Sim Plugin 1.3, Flexiv RDK 1.9 and Flexiv Sim Assets v1.0.0. The [Flexiv SDK compatibility](https://flexivrobotics.github.io/flexiv_sdk_compatibility/) page lists them for every plugin and RDK release.
+The COMPATIBILITY section of each [release's notes](https://github.com/flexivrobotics/flexiv_sim_mujoco/releases) lists the Elements Studio, Flexiv Sim Plugin, Flexiv RDK and Flexiv Sim Assets versions it works with; this branch uses Flexiv Sim Plugin 1.4, Flexiv RDK 1.9 and Flexiv Sim Assets v1.0.0. The [Flexiv SDK compatibility](https://flexivrobotics.github.io/flexiv_sdk_compatibility/) page lists them for every plugin and RDK release.
 
 ## Prerequisites
 
@@ -60,7 +60,7 @@ It needs Python 3.12 or 3.14 with its `venv` module (on Ubuntu, `python3.12-venv
 
 The commands below run from the root of this repo, with the environment's Python, `.venv/bin/python`.
 
-The setup installs the newest 1.3.x `flexivsimplugin`, 1.3.1 or later, and 1.9.x `flexivrdk`, so re-running it picks up their bug fixes. RDK 1.9.4.1 is for Elements Studio v3.11.3 and v3.11.4; for v3.11.2, run the setup with `--rdk-version 1.9.3`. Pin a plugin version with `--plugin-version`, and add `--rdk-test-pypi` for an RDK release candidate; run `bash setup_ws.sh -h` for all options.
+The setup installs the newest 1.4.x `flexivsimplugin`, 1.4.0 or later, and 1.9.x `flexivrdk`, so re-running it picks up their bug fixes. RDK 1.9.4.1 is for Elements Studio v3.11.3 and v3.11.4; for v3.11.2, run the setup with `--rdk-version 1.9.3`. Pin a plugin version with `--plugin-version`, and add `--rdk-test-pypi` for an RDK release candidate; run `bash setup_ws.sh -h` for all options.
 
 ## Quick start
 
