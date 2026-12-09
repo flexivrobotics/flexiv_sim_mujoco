@@ -33,7 +33,7 @@ Pick the release for your Elements Studio:
 | v3E.1               | Enlight L                                               | `git checkout v2.1.0` |
 | v3.11.x             | Rizon and AICO series                                   | the `v1.x` branch     |
 
-The COMPATIBILITY section of each [release's notes](https://github.com/flexivrobotics/flexiv_sim_mujoco/releases) lists the Elements Studio, Flexiv Sim Plugin, Flexiv RDK and Flexiv Sim Assets versions it works with; v2.2.0 uses Flexiv Sim Plugin 2.2, Flexiv RDK 2.2 and Flexiv Sim Assets v1.0.0. The [Flexiv SDK compatibility](https://flexivrobotics.github.io/flexiv_sdk_compatibility/) page lists them for every plugin and RDK release.
+The COMPATIBILITY section of each [release's notes](https://github.com/flexivrobotics/flexiv_sim_mujoco/releases) lists the Elements Studio, Flexiv Sim Plugin, Flexiv RDK and Flexiv Sim Assets versions it works with; v2.2.1 uses Flexiv Sim Plugin 2.2, Flexiv RDK 2.2 and Flexiv Sim Assets v1.0.0. The [Flexiv SDK compatibility](https://flexivrobotics.github.io/flexiv_sdk_compatibility/) page lists them for every plugin and RDK release.
 
 ## Prerequisites
 
