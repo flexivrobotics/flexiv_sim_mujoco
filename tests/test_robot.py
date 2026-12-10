@@ -133,6 +133,112 @@ class ControlModeTest(unittest.TestCase):
             self.assertAlmostEqual(tau, limit)
 
 
+# A light link on a hinge, like the flange behind a wrist joint, driven by torque
+LIGHT_LINK = """
+<mujoco>
+  <option timestep="0.0005" integrator="implicitfast" gravity="0 0 0"/>
+  <worldbody>
+    <body name="link">
+      <joint name="joint" type="hinge" axis="0 0 1"/>
+      <geom type="cylinder" size="0.03 0.01"/>
+      <inertial pos="0 0 0" mass="0.5" diaginertia="0.0003 0.0003 0.0003"/>
+    </body>
+  </worldbody>
+  <actuator>
+    <position name="joint" joint="joint" kp="100" kv="1" forcerange="-100 100"/>
+  </actuator>
+</mujoco>
+"""
+
+
+class ControllerMotorTest(unittest.TestCase):
+    """The joints whose motor the controller simulates, as Elements Studio does."""
+
+    def test_armature_drops_to_zero(self):
+        model, data, in_scene = build("rizon_4")
+        published = [model.dof_armature[model.joint(n).dofadr[0]] for n in in_scene.joint_names]
+        robot = FlexivRobot(model, data, "robot", in_scene.joint_names,
+                            controller_motor_joints=in_scene.joint_names[:-1])
+        self.assertEqual(robot.controller_motor_joints, in_scene.joint_names[:-1])
+        armature = [model.dof_armature[model.joint(n).dofadr[0]] for n in in_scene.joint_names]
+        self.assertEqual(armature[:-1], [0.0] * 6)
+        self.assertEqual(armature[-1], published[-1])
+        self.assertGreater(published[-1], 0.0)
+
+    def test_joint_with_a_spring_joint_keeps_it(self):
+        """A joint that models its motor and spring in the engine keeps the motor's inertia."""
+        model = mujoco.MjModel.from_xml_string("""
+            <mujoco>
+              <worldbody>
+                <body name="link1">
+                  <joint name="joint1" axis="0 0 1" armature="0.5"/>
+                  <joint name="joint1_spring" axis="0 0 1" stiffness="1000"/>
+                  <geom type="box" size="0.1 0.1 0.1" mass="1"/>
+                  <body name="link2" pos="0.3 0 0">
+                    <joint name="joint2" axis="0 0 1" armature="0.2"/>
+                    <geom type="box" size="0.1 0.1 0.1" mass="1"/>
+                  </body>
+                </body>
+              </worldbody>
+              <actuator>
+                <position joint="joint1" kp="100"/>
+                <position joint="joint2" kp="100"/>
+              </actuator>
+            </mujoco>""")
+        data = mujoco.MjData(model)
+        robot = FlexivRobot(model, data, "robot", ["joint1", "joint2"],
+                            controller_motor_joints=["joint1", "joint2"], motor_link_damping=2.0)
+        self.assertEqual(robot.controller_motor_joints, ["joint2"])
+        dofs = [model.joint(n).dofadr[0] for n in ("joint1", "joint2")]
+        np.testing.assert_allclose(model.dof_armature[dofs], [0.5, 0.0])
+        robot.switch_control_mode(ControlMode.EFFORT)
+        np.testing.assert_allclose(model.dof_damping[dofs], [0.0, 2.0])
+
+    def test_damper_in_effort_mode_only(self):
+        """In EFFORT mode the damping is motor_link_damping and the step starts with the commanded
+        torque; back in POSITION mode the model's damping and gravity compensation return."""
+        model, data, in_scene = build("rizon_4")
+        dofs = [model.joint(n).dofadr[0] for n in in_scene.joint_names]
+        robot = FlexivRobot(model, data, "robot", in_scene.joint_names,
+                            controller_motor_joints=in_scene.joint_names, motor_link_damping=2.0)
+        np.testing.assert_array_equal(model.dof_damping[dofs], 0.0)
+        robot.switch_control_mode(ControlMode.EFFORT)
+        np.testing.assert_array_equal(model.dof_damping[dofs], 2.0)
+        data.qvel[dofs] = np.linspace(-1.0, 1.0, len(dofs))
+        robot.before_step()
+        np.testing.assert_allclose(data.qfrc_applied[dofs], 2.0 * data.qvel[dofs])
+        robot.switch_control_mode(ControlMode.POSITION)
+        np.testing.assert_array_equal(model.dof_damping[dofs], 0.0)
+        robot.before_step()
+        np.testing.assert_allclose(data.qfrc_applied[dofs], data.qfrc_bias[dofs])
+
+    def _two_step(self, motor_link_damping):
+        """A light link driven, as Elements Studio drives it, by the torque of a spring and damper
+        to a still motor, from the state at the start of each step. Returns the largest distance
+        from the motor over the last 0.1 s [rad]."""
+        stiffness, damping, motor = 5000.0, 2.0, 0.01
+        model = mujoco.MjModel.from_xml_string(LIGHT_LINK)
+        data = mujoco.MjData(model)
+        robot = FlexivRobot(model, data, "robot", ["joint"], controller_motor_joints=["joint"],
+                            motor_link_damping=motor_link_damping)
+        robot.switch_control_mode(ControlMode.EFFORT)
+        worst = 0.0
+        for i in range(1000):
+            q, dq = robot.q[0], robot.dq[0]
+            robot.apply_torques([stiffness * (motor - q) - damping * dq])
+            robot.before_step()
+            mujoco.mj_step(model, data)
+            if i >= 800:
+                worst = max(worst, abs(robot.q[0] - motor))
+        return worst
+
+    def test_damper_keeps_a_light_link_stable(self):
+        self.assertLess(self._two_step(2.0), 1e-4)
+
+    def test_light_link_rings_without_it(self):
+        self.assertGreater(self._two_step(0.0), 1e-3)
+
+
 class PerJointModeTest(unittest.TestCase):
     """An AICO2 on Elements Studio v3.11.x: two controllers, each driving its own joints, the
     torso by velocity."""

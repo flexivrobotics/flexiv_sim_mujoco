@@ -9,17 +9,19 @@
 #   python examples/flexiv_mujoco_bridge_app.py --config examples/single_arm_app_config.yaml
 
 # App version
-APP_VERSION = "1.5.0"
+APP_VERSION = "1.5.1"
 
-# Compatible flexivsimplugin release line: any patch release in it works, e.g.
-# 1.3.0 or 1.3.1, so plugin fixes need no new release of this app
-COMPATIBLE_SIM_PLUGIN_VER = "1.3"
+# Oldest compatible flexivsimplugin release. Any later patch release in its line
+# works too, e.g. 1.4.1, so plugin fixes need no new release of this app. 1.4.0
+# keeps each robot in step with Elements Studio after this app restarts.
+COMPATIBLE_SIM_PLUGIN_VER = "1.4.0"
 
 # Compatible flexivrdk release line, for pulling each robot's calibration
 COMPATIBLE_RDK_VER = "1.9"
 
 import logging
 import os
+import re
 import sys
 import time
 from argparse import ArgumentParser
@@ -66,6 +68,11 @@ FT_SENSOR_MODELS = ("rizon4s", "rizon10s")
 # in cyclic synchronous velocity mode, e.g. an external axis on Elements Studio v3.11.x. A drive's
 # velocity loop is stiff: the external axis holds its pose under load within a fraction of a degree.
 VELOCITY_DRIVE_DAMPING = 1.0e4
+
+# Damper [Nm*s/rad] that the bridge applies implicitly to the joints whose motor and spring
+# Elements Studio simulates, see FlexivRobot.before_step(): the damping of the joint spring
+# Elements Studio simulates.
+MOTOR_LINK_DAMPING = 2.0
 
 # How long the simulation may fall behind the wall clock, e.g. while a robot's
 # controller is slow to answer, before it stops catching up [s]
@@ -299,30 +306,6 @@ class BridgeRunner:
                 f"[{tool_in_scene.prefix.rstrip('_')}]; gripper control enabled"
             )
 
-        robot = FlexivRobot(
-            self._model,
-            self._data,
-            name,
-            joint_names,
-            ft_sensor_prefix=in_scene.prefix if has_ft_sensor else None,
-            grippers=[g.instance for g in grippers],
-        )
-
-        # Initial joint positions [rad] in the robot's joint order. Without `initial_q`, start at
-        # the home pose of the MJCF, the SRDF home pose the controller starts from. Where the
-        # controller starts elsewhere, e.g. a MICO on Elements Studio v3E.2, the config sets it.
-        initial_q = r.get("initial_q")
-        if initial_q is None:
-            initial_q = [in_scene.home[n] for n in joint_names]
-        initial_q = [float(q) for q in initial_q]
-        if len(initial_q) != robot.arm_dof:
-            raise ValueError(
-                f"Robot [{serial_num}] initial_q has {len(initial_q)} values, but the robot "
-                f"has {robot.arm_dof} joints: {robot.short_joint_names}"
-            )
-        self._logger.info(f"Robot [{name}] initial joint positions [rad]: {np.round(initial_q, 4).tolist()}")
-        robot.teleport_to(initial_q)
-
         # Each joint is driven by the first controller that lists it
         controllers = []
         driven = set()
@@ -356,6 +339,37 @@ class BridgeRunner:
                     f"by velocity {short(velocity)}"
                 )
 
+        robot = FlexivRobot(
+            self._model,
+            self._data,
+            name,
+            joint_names,
+            ft_sensor_prefix=in_scene.prefix if has_ft_sensor else None,
+            grippers=[g.instance for g in grippers],
+            controller_motor_joints=self._controller_motor_joints(r, in_scene.prefix, joint_names, controllers),
+            motor_link_damping=MOTOR_LINK_DAMPING,
+        )
+        self._logger.info(
+            f"Robot [{name}] joints whose motor Elements Studio simulates, with no armature and an "
+            f"implicit damper of {MOTOR_LINK_DAMPING} Nm*s/rad: "
+            f"{[n.split('/', 1)[-1] for n in robot.controller_motor_joints]}"
+        )
+
+        # Initial joint positions [rad] in the robot's joint order. Without `initial_q`, start at
+        # the home pose of the MJCF, the SRDF home pose the controller starts from. Where the
+        # controller starts elsewhere, e.g. a MICO on Elements Studio v3E.2, the config sets it.
+        initial_q = r.get("initial_q")
+        if initial_q is None:
+            initial_q = [in_scene.home[n] for n in joint_names]
+        initial_q = [float(q) for q in initial_q]
+        if len(initial_q) != robot.arm_dof:
+            raise ValueError(
+                f"Robot [{serial_num}] initial_q has {len(initial_q)} values, but the robot "
+                f"has {robot.arm_dof} joints: {robot.short_joint_names}"
+            )
+        self._logger.info(f"Robot [{name}] initial joint positions [rad]: {np.round(initial_q, 4).tolist()}")
+        robot.teleport_to(initial_q)
+
         return self.SingleRobotData(
             name=name,
             prefix=in_scene.prefix,
@@ -365,6 +379,39 @@ class BridgeRunner:
             initial_q=initial_q,
             grippers=grippers,
         )
+
+    def _controller_motor_joints(self, r: Dict, prefix: str, joint_names: List[str],
+                                 controllers: List["BridgeRunner.ControllerData"]) -> List[str]:
+        """The joints whose motor and spring Elements Studio simulates: those its controllers drive
+        by torque, except the robot's `keep_armature_joints`.
+
+        Elements Studio simulates each Flexiv joint as a motor and a spring: it integrates the
+        motor, the motor's reflected inertia included, and sends the torque of the spring and its
+        damper. The robot models carry that inertia too, as each joint's armature, for simulations
+        without Elements Studio, so FlexivRobot sets it to 0, and applies the damper implicitly.
+        Studio commands every Flexiv joint by torque, and a joint on a servo drive, which it
+        simulates no motor for, by velocity, as `velocity_joints` says. `keep_armature_joints`
+        lists any other joint it simulates no motor for, e.g. an external axis on a servo drive in
+        cyclic synchronous torque mode.
+
+        Params:
+            r: The robot's configuration.
+            prefix: The robot's prefix in the model.
+            joint_names: Full names of the robot's joints.
+            controllers: The robot's controllers.
+
+        Return:
+            List[str]: Full names of the joints.
+        """
+        keep = [prefix + j for j in r.get("keep_armature_joints") or []]
+        unknown = [j for j in keep if j not in joint_names]
+        if unknown:
+            raise ValueError(
+                f"Robot [{controllers[0].serial_number}] keep_armature_joints names joints it does "
+                f"not have: {[j[len(prefix):] for j in unknown]}"
+            )
+        torque = [j for c in controllers for j in c.torque_drives]
+        return [j for j in joint_names if j in torque and j not in keep]
 
     @property
     def model(self):
@@ -603,6 +650,21 @@ def resolve_paths(config: Dict) -> Dict:
     return config
 
 
+def release_numbers(version: str) -> List[int]:
+    """The numbers a version starts with, e.g. [2, 2, 1, 1] for 2.2.1.1, or [2, 3, 0] for 2.3.0rc1."""
+    return [int(n) for n in re.match(r"\d+(?:\.\d+)*", version).group().split(".")]
+
+
+def is_compatible_plugin(version: str) -> bool:
+    """Whether a flexivsimplugin version is COMPATIBLE_SIM_PLUGIN_VER or a later release in its line.
+
+    Params:
+        version: The version, e.g. 2.2.1, or 2.2.1.1 for a candidate on the PyPI test server.
+    """
+    found, oldest = release_numbers(version), release_numbers(COMPATIBLE_SIM_PLUGIN_VER)
+    return found[:2] == oldest[:2] and found >= oldest
+
+
 def main() -> int:
     argparser = ArgumentParser(description="Simulate Flexiv robots in MuJoCo, driven by Flexiv Elements Studio.")
     argparser.add_argument("--config", required=True, help="Path to YAML config file")
@@ -613,14 +675,15 @@ def main() -> int:
     # Send this app's log messages to the console
     logging.basicConfig(level=logging.INFO, format="[%(name)s] [%(levelname)s] %(message)s")
 
-    # Check version. A plugin outside the COMPATIBLE_SIM_PLUGIN_VER line is warned
-    # about rather than fatal so the app can run against in-development plugin
-    # builds.
-    if flexivsimplugin.__version__.split(".")[:2] != COMPATIBLE_SIM_PLUGIN_VER.split("."):
+    # Check version. A plugin outside COMPATIBLE_SIM_PLUGIN_VER is warned about
+    # rather than fatal so the app can run against in-development plugin builds.
+    if not is_compatible_plugin(flexivsimplugin.__version__):
+        line = ".".join(COMPATIBLE_SIM_PLUGIN_VER.split(".")[:2])
         print(
-            f"WARNING: this app targets flexivsimplugin {COMPATIBLE_SIM_PLUGIN_VER}.x, "
-            f"but found {flexivsimplugin.__version__}. Continuing anyway; behavior may "
-            f"differ if the plugin API has changed.",
+            f"WARNING: this app needs flexivsimplugin {COMPATIBLE_SIM_PLUGIN_VER} or a later "
+            f"{line}.x release, but found {flexivsimplugin.__version__}. Continuing anyway; an "
+            f"older release can leave a robot a step behind Elements Studio after this app "
+            f"restarts, and another line may not match Elements Studio's messages.",
             file=sys.stderr,
         )
 
